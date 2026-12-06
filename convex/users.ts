@@ -1,11 +1,49 @@
 import { v } from "convex/values";
 import { vGoogleProfile } from "@convex-dev/auth/methods/google/server";
-import { env, internalMutation } from "./_generated/server";
+import { env, internalMutation, query } from "./_generated/server";
+import { getSeedAdminEmail, requireAllowedUser } from "./lib/permissions";
 
 function normalizeEmail(email: string | undefined): string | undefined {
   const trimmed = email?.trim().toLowerCase();
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
+
+export const listTeam = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAllowedUser(ctx);
+
+    const [allowedEntries, users] = await Promise.all([
+      ctx.db.query("allowedUsers").take(100),
+      ctx.db.query("users").take(100),
+    ]);
+
+    const allowedEmails = new Set<string>();
+    for (const entry of allowedEntries) {
+      const normalized = normalizeEmail(entry.email);
+      if (normalized) {
+        allowedEmails.add(normalized);
+      }
+    }
+
+    const seedAdminEmail = getSeedAdminEmail();
+    if (seedAdminEmail) {
+      allowedEmails.add(seedAdminEmail);
+    }
+
+    return users
+      .filter((user) => {
+        const normalized = normalizeEmail(user.email);
+        return Boolean(normalized && allowedEmails.has(normalized));
+      })
+      .map((user) => ({
+        _id: user._id,
+        name: user.name ?? null,
+        email: user.email ?? null,
+        image: user.image ?? null,
+      }));
+  },
+});
 
 export const createUser = internalMutation({
   args: {
