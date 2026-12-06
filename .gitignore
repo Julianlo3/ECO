@@ -40,3 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Google OAuth Client Secrets (private)
+secrets/client_secret_*.json
+secrets/*.key
+
+/secrets
