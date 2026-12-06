@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "convex/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2, Users } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,6 +28,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import {
   extractErrorMessage,
   fromDateInputValue,
@@ -57,6 +59,7 @@ const taskFormSchema = z.object({
   status: z.enum(["todo", "in_progress", "done"]),
   priority: z.enum(["low", "medium", "high"]),
   assignedTo: z.string(),
+  helperIds: z.array(z.string()).max(20, "Máximo 20 ayudantes por tarea."),
   dueDate: z.string(),
 });
 
@@ -93,8 +96,14 @@ export function TaskFormDialog({
       status: defaultStatus,
       priority: "medium",
       assignedTo: UNASSIGNED_VALUE,
+      helperIds: [],
       dueDate: "",
     },
+  });
+
+  const watchedAssignedTo = useWatch({
+    control: form.control,
+    name: "assignedTo",
   });
 
   function handleOpenChange(nextOpen: boolean) {
@@ -106,12 +115,17 @@ export function TaskFormDialog({
 
   useEffect(() => {
     if (open) {
+      const initialAssignedTo = task?.assignedTo ?? UNASSIGNED_VALUE;
+      const initialHelpers = (task?.helperIds ?? []).filter(
+        (id) => id !== task?.assignedTo,
+      );
       form.reset({
         title: task?.title ?? "",
         description: task?.description ?? "",
         status: task?.status ?? defaultStatus,
         priority: task?.priority ?? "medium",
-        assignedTo: task?.assignedTo ?? UNASSIGNED_VALUE,
+        assignedTo: initialAssignedTo,
+        helperIds: initialHelpers,
         dueDate: toDateInputValue(task?.dueDate),
       });
     }
@@ -140,6 +154,13 @@ export function TaskFormDialog({
         values.assignedTo && values.assignedTo !== UNASSIGNED_VALUE
           ? (values.assignedTo as Id<"users">)
           : undefined;
+      const cleanHelperIds = Array.from(
+        new Set(
+          values.helperIds.filter(
+            (id) => Boolean(id) && id !== selectedAssignee,
+          ),
+        ),
+      ) as Id<"users">[];
 
       if (task) {
         await updateTask({
@@ -149,6 +170,7 @@ export function TaskFormDialog({
           status: values.status,
           priority: values.priority,
           assignedTo: selectedAssignee ?? null,
+          helperIds: cleanHelperIds,
           dueDate: parsedDueDate ?? null,
         });
       } else {
@@ -159,6 +181,7 @@ export function TaskFormDialog({
           status: values.status,
           priority: values.priority,
           assignedTo: selectedAssignee,
+          helperIds: cleanHelperIds.length > 0 ? cleanHelperIds : undefined,
           dueDate: parsedDueDate,
         });
       }
@@ -296,7 +319,9 @@ export function TaskFormDialog({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="task-assignee">Responsable (opcional)</Label>
+              <Label htmlFor="task-assignee">
+                Responsable principal (opcional)
+              </Label>
               <Controller
                 control={form.control}
                 name="assignedTo"
@@ -304,7 +329,18 @@ export function TaskFormDialog({
                   <Select
                     value={field.value}
                     onValueChange={(value) => {
-                      field.onChange(value ?? UNASSIGNED_VALUE);
+                      const nextAssignee = value ?? UNASSIGNED_VALUE;
+                      field.onChange(nextAssignee);
+                      if (nextAssignee !== UNASSIGNED_VALUE) {
+                        const currentHelpers = form.getValues("helperIds");
+                        if (currentHelpers.includes(nextAssignee)) {
+                          form.setValue(
+                            "helperIds",
+                            currentHelpers.filter((id) => id !== nextAssignee),
+                            { shouldDirty: true },
+                          );
+                        }
+                      }
                     }}
                   >
                     <SelectTrigger id="task-assignee" className="w-full">
@@ -336,6 +372,111 @@ export function TaskFormDialog({
                 {...form.register("dueDate")}
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label className="flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                Ayudantes (opcional)
+              </Label>
+              <Controller
+                control={form.control}
+                name="helperIds"
+                render={({ field }) =>
+                  field.value.length > 0 ? (
+                    <Badge variant="secondary" className="text-[11px]">
+                      {field.value.length}{" "}
+                      {field.value.length === 1 ? "seleccionado" : "seleccionados"}
+                    </Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Ninguno
+                    </span>
+                  )
+                }
+              />
+            </div>
+
+            {teamMembers.length === 0 ? (
+              <p className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+                No hay miembros del equipo disponibles todavía.
+              </p>
+            ) : (
+              <Controller
+                control={form.control}
+                name="helperIds"
+                render={({ field }) => {
+                  function toggleHelper(memberId: string) {
+                    if (memberId === watchedAssignedTo) {
+                      return;
+                    }
+                    const selected = field.value.includes(memberId);
+                    if (selected) {
+                      field.onChange(
+                        field.value.filter((id) => id !== memberId),
+                      );
+                    } else if (field.value.length < 20) {
+                      field.onChange([...field.value, memberId]);
+                    }
+                  }
+
+                  return (
+                    <div
+                      role="group"
+                      aria-label="Seleccionar ayudantes"
+                      className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-lg border p-2.5"
+                    >
+                      {teamMembers.map((member) => {
+                        const isResponsible = member._id === watchedAssignedTo;
+                        const isSelected =
+                          !isResponsible && field.value.includes(member._id);
+
+                        return (
+                          <button
+                            key={member._id}
+                            type="button"
+                            disabled={isResponsible}
+                            aria-pressed={isSelected}
+                            onClick={() => toggleHelper(member._id)}
+                            title={
+                              isResponsible
+                                ? "Ya es el responsable principal"
+                                : member.email ?? getUserDisplayName(member)
+                            }
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
+                              isResponsible
+                                ? "cursor-not-allowed border-border/60 bg-muted/50 text-muted-foreground opacity-60"
+                                : isSelected
+                                  ? "border-primary bg-primary text-primary-foreground"
+                                  : "border-border bg-background text-foreground hover:bg-muted",
+                            )}
+                          >
+                            {isSelected ? (
+                              <Check className="h-3 w-3 shrink-0" />
+                            ) : null}
+                            <span className="max-w-44 truncate">
+                              {getUserDisplayName(member)}
+                            </span>
+                            {isResponsible ? (
+                              <span className="text-[10px] opacity-80">
+                                (Resp.)
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                }}
+              />
+            )}
+            {form.formState.errors.helperIds ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.helperIds.message}
+              </p>
+            ) : null}
           </div>
 
           {submitError ? (

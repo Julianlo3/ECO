@@ -30,9 +30,11 @@ export interface TaskItem {
   priority: TaskPriority;
   createdBy: Id<"users">;
   assignedTo?: Id<"users">;
+  helperIds?: Id<"users">[];
   dueDate?: number;
   updatedAt: number;
   assignee: TeamUserSummary | null;
+  helpers?: TeamUserSummary[];
   creator: {
     _id: Id<"users">;
     name: string | null;

@@ -1,11 +1,11 @@
 "use client";
 
-import { Calendar, Pencil, Plus, Trash2, User } from "lucide-react";
+import { Calendar, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
+import { TaskPeopleBadges } from "@/components/TaskPeopleBadges";
 import { TaskKanbanMoveButtons } from "@/components/TaskStatusButtons";
 import {
   formatDueDate,
-  getUserDisplayName,
   isDueDateOverdue,
   TASK_PRIORITY_BADGE_CLASSES,
   TASK_PRIORITY_LABELS,
@@ -148,10 +148,11 @@ export function TaskKanbanView({
                             {TASK_PRIORITY_LABELS[task.priority]}
                           </Badge>
 
-                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                            <User className="h-3 w-3" />
-                            {getUserDisplayName(task.assignee)}
-                          </span>
+                          <TaskPeopleBadges
+                            assignee={task.assignee}
+                            helpers={task.helpers}
+                            compact
+                          />
 
                           {task.dueDate !== undefined ? (
                             <span

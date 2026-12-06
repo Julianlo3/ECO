@@ -269,8 +269,8 @@ function DashboardContent() {
                 ) : null}
               </div>
               <p className="text-sm text-muted-foreground">
-                Tareas asignadas a ti en todos los proyectos, con cambio de
-                estado en 1 clic.
+                Tareas donde participas como responsable o ayudante en todos los
+                proyectos, con cambio de estado en 1 clic.
               </p>
             </div>
           </div>
@@ -338,6 +338,19 @@ function DashboardContent() {
                                 <FolderKanban className="h-3 w-3 text-muted-foreground" />
                                 {task.projectName}
                               </Link>
+
+                              <Badge
+                                variant="outline"
+                                className={
+                                  task.myRole === "responsible"
+                                    ? "border-primary/25 bg-primary/5 text-primary"
+                                    : "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/60 dark:bg-violet-950/60 dark:text-violet-300"
+                                }
+                              >
+                                {task.myRole === "responsible"
+                                  ? "Responsable"
+                                  : "Ayudante"}
+                              </Badge>
 
                               <Badge
                                 variant="outline"
