@@ -17,7 +17,10 @@ function buildAllowedRedirectOrigins(): string[] {
   return Array.from(new Set(origins));
 }
 
-const auth = setupConvexAuth({ component: components.auth });
+const auth = setupConvexAuth({
+  component: components.auth,
+  accessTokenTtlSeconds: 3600,
+});
 export const { signOut, refreshSession, isAuthenticated } = auth;
 
 export const { startSignInWithGoogle, completeSignInWithGoogle } = setupGoogle(
