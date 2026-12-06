@@ -4,6 +4,10 @@ import { Calendar, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { TaskPeopleBadges } from "@/components/TaskPeopleBadges";
 import {
+  TaskRescheduleButton,
+  TaskScheduleBadge,
+} from "@/components/TaskScheduleControls";
+import {
   TaskStatusCycleButton,
   TaskStatusPills,
 } from "@/components/TaskStatusButtons";
@@ -28,6 +32,7 @@ interface TaskListViewProps {
   onEditTask: (task: TaskItem) => void;
   onDeleteTask: (task: TaskItem) => void;
   onCreateTask: () => void;
+  onReschedule: (taskId: Id<"tasks">, scheduledDate: string) => void;
 }
 
 export function TaskListView({
@@ -37,6 +42,7 @@ export function TaskListView({
   onEditTask,
   onDeleteTask,
   onCreateTask,
+  onReschedule,
 }: TaskListViewProps) {
   if (tasks.length === 0) {
     return (
@@ -105,6 +111,11 @@ export function TaskListView({
                         helpers={task.helpers}
                       />
 
+                      <TaskScheduleBadge
+                        scheduledDate={task.scheduledDate}
+                        status={task.status}
+                      />
+
                       {task.dueDate !== undefined ? (
                         <span
                           className={cn(
@@ -135,6 +146,13 @@ export function TaskListView({
                     onSelectStatus={(nextStatus) =>
                       onStatusChange(task._id, nextStatus)
                     }
+                  />
+
+                  <TaskRescheduleButton
+                    scheduledDate={task.scheduledDate}
+                    status={task.status}
+                    disabled={isBusy}
+                    onReschedule={(nextIso) => onReschedule(task._id, nextIso)}
                   />
 
                   <div className="flex items-center gap-1">

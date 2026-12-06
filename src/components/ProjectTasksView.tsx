@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "convex/react";
 import {
   ArrowLeft,
+  CalendarDays,
   Columns3,
   FolderKanban,
   List,
@@ -28,6 +29,7 @@ import { ProjectResourcesView } from "@/components/ProjectResourcesView";
 import { TaskFormDialog } from "@/components/TaskFormDialog";
 import { TaskKanbanView } from "@/components/TaskKanbanView";
 import { TaskListView } from "@/components/TaskListView";
+import { TaskWeekView } from "@/components/TaskWeekView";
 import {
   extractErrorMessage,
   TASK_STATUS_LABELS,
@@ -54,7 +56,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
-type ViewMode = "list" | "kanban";
+type ViewMode = "list" | "kanban" | "week";
 type ListStatusFilter = "all" | TaskStatus;
 
 interface ProjectTasksContentProps {
@@ -69,6 +71,7 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
   const tasks = useQuery(api.tasks.listByProject, { projectId });
   const teamMembers = useQuery(api.users.listTeam);
   const setTaskStatus = useMutation(api.tasks.setStatus);
+  const setTaskScheduledDate = useMutation(api.tasks.setScheduledDate);
 
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [listFilter, setListFilter] = useState<ListStatusFilter>("all");
@@ -79,6 +82,9 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
   const [defaultTaskStatus, setDefaultTaskStatus] =
     useState<TaskStatus>("todo");
+  const [defaultScheduledDate, setDefaultScheduledDate] = useState<
+    string | null
+  >(null);
   const [deletingTask, setDeletingTask] = useState<DeletableTask | null>(null);
 
   const [editProjectOpen, setEditProjectOpen] = useState(false);
@@ -102,9 +108,13 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
     router.push(`/projects/${nextId}`);
   }
 
-  function handleOpenCreateTask(status: TaskStatus = "todo") {
+  function handleOpenCreateTask(
+    status: TaskStatus = "todo",
+    scheduledDate: string | null = null,
+  ) {
     setEditingTask(null);
     setDefaultTaskStatus(status);
+    setDefaultScheduledDate(scheduledDate);
     setTaskDialogOpen(true);
   }
 
@@ -121,6 +131,21 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
     setBusyTaskId(taskId);
     try {
       await setTaskStatus({ id: taskId, status: nextStatus });
+    } catch (err) {
+      setActionError(extractErrorMessage(err));
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  async function handleReschedule(
+    taskId: Id<"tasks">,
+    scheduledDate: string,
+  ) {
+    setActionError(null);
+    setBusyTaskId(taskId);
+    try {
+      await setTaskScheduledDate({ id: taskId, scheduledDate });
     } catch (err) {
       setActionError(extractErrorMessage(err));
     } finally {
@@ -269,7 +294,11 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
           <Tabs
             value={viewMode}
             onValueChange={(value) => {
-              if (value === "list" || value === "kanban") {
+              if (
+                value === "list" ||
+                value === "kanban" ||
+                value === "week"
+              ) {
                 setViewMode(value);
               }
             }}
@@ -284,6 +313,10 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
                 <TabsTrigger value="kanban">
                   <Columns3 className="h-4 w-4" />
                   Kanban
+                </TabsTrigger>
+                <TabsTrigger value="week">
+                  <CalendarDays className="h-4 w-4" />
+                  Semana
                 </TabsTrigger>
               </TabsList>
 
@@ -349,6 +382,9 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
                     setDeletingTask({ _id: task._id, title: task.title })
                   }
                   onCreateTask={() => handleOpenCreateTask("todo")}
+                  onReschedule={(taskId, scheduledDate) =>
+                    void handleReschedule(taskId, scheduledDate)
+                  }
                 />
               )}
             </TabsContent>
@@ -371,6 +407,36 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
                     setDeletingTask({ _id: task._id, title: task.title })
                   }
                   onCreateInStatus={(status) => handleOpenCreateTask(status)}
+                  onReschedule={(taskId, scheduledDate) =>
+                    void handleReschedule(taskId, scheduledDate)
+                  }
+                />
+              )}
+            </TabsContent>
+
+            <TabsContent value="week">
+              {tasks === undefined ? (
+                <div className="flex items-center gap-2 rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Cargando tareas del proyecto...</span>
+                </div>
+              ) : (
+                <TaskWeekView
+                  tasks={resolvedTasks}
+                  busyTaskId={busyTaskId}
+                  onStatusChange={(taskId, nextStatus) =>
+                    void handleStatusChange(taskId, nextStatus)
+                  }
+                  onEditTask={handleOpenEditTask}
+                  onDeleteTask={(task) =>
+                    setDeletingTask({ _id: task._id, title: task.title })
+                  }
+                  onCreateForDate={(scheduledDate) =>
+                    handleOpenCreateTask("todo", scheduledDate)
+                  }
+                  onReschedule={(taskId, scheduledDate) =>
+                    void handleReschedule(taskId, scheduledDate)
+                  }
                 />
               )}
             </TabsContent>
@@ -383,6 +449,7 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
             teamMembers={teamMembers ?? []}
             task={editingTask}
             defaultStatus={defaultTaskStatus}
+            defaultScheduledDate={defaultScheduledDate}
           />
 
           <DeleteTaskDialog

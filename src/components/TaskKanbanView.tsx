@@ -3,6 +3,10 @@
 import { Calendar, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Id } from "../../convex/_generated/dataModel";
 import { TaskPeopleBadges } from "@/components/TaskPeopleBadges";
+import {
+  TaskRescheduleButton,
+  TaskScheduleBadge,
+} from "@/components/TaskScheduleControls";
 import { TaskKanbanMoveButtons } from "@/components/TaskStatusButtons";
 import {
   formatDueDate,
@@ -27,6 +31,7 @@ interface TaskKanbanViewProps {
   onEditTask: (task: TaskItem) => void;
   onDeleteTask: (task: TaskItem) => void;
   onCreateInStatus: (status: TaskStatus) => void;
+  onReschedule: (taskId: Id<"tasks">, scheduledDate: string) => void;
 }
 
 export function TaskKanbanView({
@@ -36,6 +41,7 @@ export function TaskKanbanView({
   onEditTask,
   onDeleteTask,
   onCreateInStatus,
+  onReschedule,
 }: TaskKanbanViewProps) {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -154,6 +160,11 @@ export function TaskKanbanView({
                             compact
                           />
 
+                          <TaskScheduleBadge
+                            scheduledDate={task.scheduledDate}
+                            status={task.status}
+                          />
+
                           {task.dueDate !== undefined ? (
                             <span
                               className={cn(
@@ -169,13 +180,23 @@ export function TaskKanbanView({
                           ) : null}
                         </div>
 
-                        <TaskKanbanMoveButtons
-                          status={task.status}
-                          disabled={isBusy}
-                          onMove={(nextStatus) =>
-                            onStatusChange(task._id, nextStatus)
-                          }
-                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <TaskKanbanMoveButtons
+                            status={task.status}
+                            disabled={isBusy}
+                            onMove={(nextStatus) =>
+                              onStatusChange(task._id, nextStatus)
+                            }
+                          />
+                          <TaskRescheduleButton
+                            scheduledDate={task.scheduledDate}
+                            status={task.status}
+                            disabled={isBusy}
+                            onReschedule={(nextIso) =>
+                              onReschedule(task._id, nextIso)
+                            }
+                          />
+                        </div>
                       </CardContent>
                     </Card>
                   );

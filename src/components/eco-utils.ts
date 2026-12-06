@@ -40,6 +40,7 @@ export interface TaskItem {
   assignedTo?: Id<"users">;
   helperIds?: Id<"users">[];
   dueDate?: number;
+  scheduledDate?: string;
   updatedAt: number;
   assignee: TeamUserSummary | null;
   helpers?: TeamUserSummary[];

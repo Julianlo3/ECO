@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { addDaysIso, getTodayIso } from "@/lib/weekDates";
 import {
   extractErrorMessage,
   fromDateInputValue,
@@ -61,6 +62,12 @@ const taskFormSchema = z.object({
   assignedTo: z.string(),
   helperIds: z.array(z.string()).max(20, "Máximo 20 ayudantes por tarea."),
   dueDate: z.string(),
+  scheduledDate: z
+    .string()
+    .refine(
+      (value) => value === "" || /^\d{4}-\d{2}-\d{2}$/.test(value),
+      "Día asignado inválido.",
+    ),
 });
 
 type TaskFormValues = z.infer<typeof taskFormSchema>;
@@ -72,6 +79,7 @@ interface TaskFormDialogProps {
   teamMembers: TeamUserSummary[];
   task?: TaskItem | null;
   defaultStatus?: TaskStatus;
+  defaultScheduledDate?: string | null;
 }
 
 export function TaskFormDialog({
@@ -81,6 +89,7 @@ export function TaskFormDialog({
   teamMembers,
   task,
   defaultStatus = "todo",
+  defaultScheduledDate = null,
 }: TaskFormDialogProps) {
   const createTask = useMutation(api.tasks.create);
   const updateTask = useMutation(api.tasks.update);
@@ -98,6 +107,7 @@ export function TaskFormDialog({
       assignedTo: UNASSIGNED_VALUE,
       helperIds: [],
       dueDate: "",
+      scheduledDate: "",
     },
   });
 
@@ -127,9 +137,12 @@ export function TaskFormDialog({
         assignedTo: initialAssignedTo,
         helperIds: initialHelpers,
         dueDate: toDateInputValue(task?.dueDate),
+        scheduledDate: task
+          ? (task.scheduledDate ?? "")
+          : (defaultScheduledDate ?? ""),
       });
     }
-  }, [open, task, defaultStatus, form]);
+  }, [open, task, defaultStatus, defaultScheduledDate, form]);
 
   function resolveAssigneeLabel(value: string | null): string {
     if (!value || value === UNASSIGNED_VALUE) {
@@ -172,6 +185,7 @@ export function TaskFormDialog({
           assignedTo: selectedAssignee ?? null,
           helperIds: cleanHelperIds,
           dueDate: parsedDueDate ?? null,
+          scheduledDate: values.scheduledDate || null,
         });
       } else {
         await createTask({
@@ -183,6 +197,7 @@ export function TaskFormDialog({
           assignedTo: selectedAssignee,
           helperIds: cleanHelperIds.length > 0 ? cleanHelperIds : undefined,
           dueDate: parsedDueDate,
+          scheduledDate: values.scheduledDate || undefined,
         });
       }
 
@@ -372,6 +387,62 @@ export function TaskFormDialog({
                 {...form.register("dueDate")}
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="task-scheduled-date">
+              Día asignado (plan semanal)
+            </Label>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                id="task-scheduled-date"
+                type="date"
+                className="w-full sm:w-44"
+                {...form.register("scheduledDate")}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() =>
+                    form.setValue("scheduledDate", getTodayIso(), {
+                      shouldDirty: true,
+                    })
+                  }
+                >
+                  Hoy
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() =>
+                    form.setValue(
+                      "scheduledDate",
+                      addDaysIso(getTodayIso(), 1),
+                      { shouldDirty: true },
+                    )
+                  }
+                >
+                  Mañana
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() =>
+                    form.setValue("scheduledDate", "", { shouldDirty: true })
+                  }
+                >
+                  Sin día
+                </Button>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Define en qué día de la semana planeas trabajar esta tarea. Es
+              independiente de la fecha límite.
+            </p>
           </div>
 
           <div className="space-y-2">
