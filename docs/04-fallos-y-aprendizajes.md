@@ -24,6 +24,15 @@ Bitácora de errores técnicos, bloqueos de integración y lecciones aprendidas 
 - **Solución aplicada:** Configurar `experimental.instantInsights.validationLevel = "manual-warning"` en `next.config.ts` para validar Instant UI solo en segmentos que lo declaren explícitamente con `export const instant = true`.
 - **Prevención / Regla para agentes:** Mantener `instantInsights.validationLevel: "manual-warning"` en `next.config.ts` al usar `ConvexAuthNextjsServerProvider` en `RootLayout` con Next.js `16.5.0` y `cacheComponents: true`.
 
+### ERR-003 — Variables faltantes o `SITE_URL` desalineada en Convex Production al desplegar
+- **Fecha:** 2026-12-05
+- **Fase:** Fase 5 (Despliegue a producción)
+- **Componente:** `convex/convex.config.ts`, `convex/auth.ts` (`startSignInWithGoogle`) y entorno Production de Convex (`exuberant-perch-167`)
+- **Síntoma / Error:** `npx convex deploy` falla al finalizar si faltan `AUTH_GOOGLE_CLIENT_ID` y `AUTH_GOOGLE_CLIENT_SECRET` en Production; además, `auth:startSignInWithGoogle` devuelve `Server Error` si el origen de Vercel aún no coincide con `SITE_URL` o falta completar el despliegue en Production.
+- **Causa raíz:** Las variables de entorno de Convex `Development` no se heredan automáticamente a `Production`, y `setupGoogle` valida `redirectTo` contra `allowedRedirectOrigins` construido desde `SITE_URL`.
+- **Solución aplicada:** Configurar `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`, `ADMIN_EMAIL` y la URL real de Vercel en `SITE_URL` dentro de Convex Production Dashboard, ejecutar `npx convex deploy` y registrar el origen/callback de producción en Google Cloud Console.
+- **Prevención / Regla para agentes:** Antes de desplegar a un nuevo entorno Convex, configurar primero las 4 variables de entorno en el Dashboard de ese entorno y confirmar que `SITE_URL` coincide exactamente (sin `/` final) con el dominio de Vercel.
+
 ---
 
 ## Alertas Preventivas Identificadas en Planeación (2026-12-05)

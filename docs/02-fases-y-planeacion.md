@@ -1,6 +1,6 @@
 # 02 — Fases de Desarrollo y Planeación (HITL)
 
-> **Estado actual:** `Fases 3 y 4 completadas; Fase 5 con pruebas automatizadas y auditoría verificadas (2026-12-05) — Pendiente solo despliegue HITL a producción`  
+> **Estado actual:** `MVP v0.0.1 completado y desplegado en producción ($0/mes) — Fases 0 a 5 cerradas (2026-12-05)`  
 > **Metodología:** Human-in-the-Loop (HITL) + Subagentes especializados  
 > **Última actualización:** 2026-12-05
 
@@ -66,17 +66,16 @@ Cada fase sigue el ciclo:
   - `src/components/TaskListView.tsx`, `src/components/TaskKanbanView.tsx`, `src/components/TaskStatusButtons.tsx`, `src/components/TaskFormDialog.tsx` y `src/components/DeleteTaskDialog.tsx` (cambio de estado en 1 clic en escritorio y móvil, `assignedTo` opcional con "Sin asignar", `dueDate` opcional y validación `zod` + `react-hook-form`).
 - **Criterio de salida (DoD):** Creación, asignación opcional, cambio de estado y eliminación de tareas sincronizados en tiempo real entre dos navegadores en ambas vistas (Lista y Kanban), con flujo CRUD completo verificado en `convex/security_and_crud.test.ts`.
 
-### Fase 5: Verificación E2E, Auditoría de Seguridad/Cuotas y Despliegue ($0) — `Pruebas automatizadas y auditoría verificadas (2026-12-05) | Pendiente despliegue HITL a producción`
+### Fase 5: Verificación E2E, Auditoría de Seguridad/Cuotas y Despliegue ($0) — `Completada (2026-12-05) — v0.0.1 en producción`
 - **Objetivo:** Validar seguridad, experiencia completa y desplegar en producción sobre Vercel Hobby + Convex Cloud.
-- **Verificado:**
+- **Completado y verificado:**
   - Auditoría de autorización completada: todas las `query` y `mutation` de negocio en `convex/projects.ts`, `convex/tasks.ts`, `convex/users.ts` (`listTeam`) y `convex/allowlist.ts` pasan por `requireAllowedUser` o `requireAdmin` (con `allowlist.viewer` segura para UI), derivando `createdBy` / `user._id` en servidor.
   - Optimización de cuota de tokens en `convex/auth.ts`: `accessTokenTtlSeconds: 3600` (`59d295d`).
   - Auditoría de cuotas $0 e índices: uso exclusivo de `.withIndex(...)` + `.take(...)` acotados (sin `.collect()` sin límite), borrado en cascada en `projects.remove` y cero `router.refresh()` o `fetch()` manual para tareas en `src/`.
   - Suite de pruebas automatizadas (`convex/security_and_crud.test.ts` con `vitest` + `convex-test` + `@edge-runtime/vm`, commit `1f12206`): **6/6 pruebas aprobadas** cubriendo `UNAUTHENTICATED`, `UNAUTHORIZED`, `FORBIDDEN` para `"member"`, protección contra auto-eliminación/degradación del último admin, CRUD de proyectos con cascada y CRUD de tareas (`assignedTo` opcional, filtros, `listMine`, `setStatus`, limpieza con `null` y `listTeam`).
   - Verificación técnica en verde: `npm test` (6/6), `npx tsc --noEmit`, `npm run lint` (0 errores) y `npm run build` (`/, /login, /admin, /projects/[id], /auth/*` compilando limpio).
-  - Creada la guía paso a paso de despliegue a costo $0: [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md).
-- **Trabajo pendiente (HITL):**
-  - Ejecutar despliegue en Convex Cloud (`Production`) + Vercel Hobby + Google Cloud Console siguiendo [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md) y completar la prueba smoke HITL en producción.
+  - Despliegue en producción completado a costo $0/mes siguiendo [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md): código subido a GitHub (`Julianlo3/ECO`), backend desplegado en Convex Cloud Production (`exuberant-perch-167`), frontend en Vercel Hobby y Google OAuth verificado en vivo por el usuario.
+  - Versión etiquetada como **`v0.0.1`** (`package.json` + tag Git `v0.0.1`).
 - **Criterio de salida (DoD):** Aplicación operativa en producción a $0/mes, checklist de pruebas pasado y documentación finalizada en `docs/`.
 
 ---
