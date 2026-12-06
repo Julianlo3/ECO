@@ -1,7 +1,7 @@
 # 08 — Planeación y Arquitectura de Fases: ECO `v0.0.3`
 
 > **Versión objetivo:** `v0.0.3` (sobre la base `v0.0.2`)  
-> **Estado:** `En ejecución autónoma (sin compuertas HITL intermedias)`  
+> **Estado:** `Completada (2026-12-05) — Verificada en local y lista para despliegue posterior`  
 > **Restricción presupuestaria:** $0 USD/mes (Convex Free Tier + Vercel Hobby)  
 > **Última actualización:** 2026-12-05
 
@@ -54,7 +54,8 @@
   - Tareas pueden asignarse y reprogramarse por día (`YYYY-MM-DD`) en 1 clic y consultarse por rango semanal mediante índices.
   - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 
-### Fase 3.3 — Horario de Trabajo por Usuario (Visible para el Equipo) + Dashboard Integral
+### Fase 3.3 — Horario de Trabajo por Usuario (Visible para el Equipo) + Dashboard Integral — `Completada (2026-12-05)`
+- **Implementado y verificado:** Commits `c74f865` (backend: tabla `workSchedules` con índice `by_user`, `listTeamSchedules` y `upsertMine` con validación `HH:MM` y `start < end`) y `6889785` (frontend: `WorkScheduleCard`, `DashboardPlanCard`, `DashboardPersonalSection` y rediseño integral de `DashboardView` en 3 secciones); `npm test` (12/12), `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 - **Objetivo:** Permitir que cada miembro autorizado publique su horario semanal de trabajo para visibilidad del equipo y unificar la vista inicial `/` en un Dashboard integral diario/semanal.
 - **Diseño técnico:**
   - **En Convex (`convex/schema.ts`, `convex/workSchedules.ts`):**
@@ -73,11 +74,11 @@
   - Dashboard `/` integra bloques diario/semanal, colaborativo y privado en tiempo real manteniendo estricto aislamiento de datos privados.
   - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 
-### Fase 3.4 — Auditoría Final, Documentación y Versión `v0.0.3`
+### Fase 3.4 — Auditoría Final, Documentación y Versión `v0.0.3` — `Completada (2026-12-05)`
 - **Objetivo:** Validar seguridad, índices/cuotas $0, compilación completa y cerrar la documentación de la versión `v0.0.3`.
-- **Alcance:**
-  - Auditoría completa de `convex/personalResources.ts`, `convex/tasks.ts`, `convex/workSchedules.ts` y `convex/projects.ts` (`requireAllowedUser`, aislamiento privado `ownerId === user._id` / `userId === user._id`, índices y `.take(...)` acotados, validación `http:`/`https:` y `target="_blank" rel="noopener noreferrer"`).
-  - Batería final: `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build`.
-  - Actualización de `package.json` a `"0.0.3"`, `README.md`, `docs/README.md`, `docs/03-bitacora-progreso.md`, `docs/04-fallos-y-aprendizajes.md` (si hubo incidentes) y `docs/08-fases-v0.0.3.md` (sin `git push` ni `npx convex deploy` a producción).
+- **Verificado:**
+  - Auditoría de seguridad y cuotas $0: `requireAllowedUser` en `personalResources.ts`, `tasks.ts`, `workSchedules.ts` y `projects.ts`; aislamiento estricto `ownerId === user._id` / `userId === user._id`; índices dedicados (`by_owner`, `by_project_and_scheduled`, `by_scheduled_date`, `by_user`) y consultas acotadas; validación estricta `http:`/`https:`, `YYYY-MM-DD` real y `HH:MM` + `start < end`; todos los enlaces externos en `src/` con `target="_blank" rel="noopener noreferrer"` y cero `router.refresh()`.
+  - Batería final en verde: `npm test` (`12/12` en `convex/security_and_crud.test.ts`), `npx tsc --noEmit` (0), `npm run lint` (0 errores, 4 warnings en `convex/_generated/*`) y `npm run build` (rutas `/`, `/admin`, `/login`, `/personal`, `/projects/[id]`, `/auth/*`).
+  - Commits del ciclo `v0.0.3`: `851788f` (plan), `5733aa1` + `3ffb3c6` + `d442d43` (Fase 3.1), `0ff15ce` + `1f83dd2` + `2e58c8e` (Fase 3.2), `c74f865` + `6889785` (Fase 3.3) y cierre `v0.0.3`.
 - **Criterio de salida (DoD):**
-  - Todas las pruebas y builds en verde; commits atómicos cerrados en `main` con versión `0.0.3` lista para despliegue manual posterior.
+  - Todas las pruebas y builds en verde; commits atómicos cerrados en `main` con versión `0.0.3` lista para despliegue manual posterior (sin `git push` ni `npx convex deploy` a producción).
