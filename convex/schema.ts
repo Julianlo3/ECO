@@ -93,4 +93,27 @@ export default defineSchema({
     resources: v.array(resourceObjectValidator),
     updatedAt: v.number(),
   }).index("by_owner", ["ownerId"]),
+
+  workSchedules: defineTable({
+    userId: v.id("users"),
+    timezone: v.optional(v.string()),
+    note: v.optional(v.string()),
+    days: v.array(
+      v.object({
+        day: v.union(
+          v.literal("mon"),
+          v.literal("tue"),
+          v.literal("wed"),
+          v.literal("thu"),
+          v.literal("fri"),
+          v.literal("sat"),
+          v.literal("sun"),
+        ),
+        enabled: v.boolean(),
+        start: v.string(),
+        end: v.string(),
+      }),
+    ),
+    updatedAt: v.number(),
+  }).index("by_user", ["userId"]),
 });

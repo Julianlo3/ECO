@@ -1170,4 +1170,118 @@ describe("ECO Convex security, allowlist and CRUD", () => {
     expect(weekAfterClear).toHaveLength(1);
     expect(weekAfterClear[0]._id).toBe(taskA2);
   });
+
+  it("supports workSchedules upsertMine validation, ordering and team-visible listTeamSchedules", async () => {
+    const { userId: adminId, asUser: asAdmin } = await createAuthenticatedUser(
+      t,
+      {
+        name: "Admin",
+        email: "admin@example.com",
+        role: "admin",
+      },
+    );
+    const { userId: memberId, asUser: asMember } =
+      await createAuthenticatedUser(t, {
+        name: "Member",
+        email: "member@example.com",
+        role: "member",
+      });
+    const { asUser: asOutsider } = await createAuthenticatedUser(t, {
+      name: "Outsider",
+      email: "outsider@example.com",
+    });
+
+    const validDays = [
+      { day: "sun" as const, enabled: false, start: "09:00", end: "09:00" },
+      { day: "mon" as const, enabled: true, start: "08:00", end: "17:00" },
+      { day: "tue" as const, enabled: true, start: "08:00", end: "17:00" },
+      { day: "wed" as const, enabled: true, start: "08:00", end: "17:00" },
+      { day: "thu" as const, enabled: true, start: "08:00", end: "17:00" },
+      { day: "fri" as const, enabled: true, start: "08:00", end: "16:00" },
+      { day: "sat" as const, enabled: false, start: "09:00", end: "09:00" },
+    ];
+
+    await expectConvexError(
+      t.query(api.workSchedules.listTeamSchedules, {}),
+      "UNAUTHENTICATED",
+    );
+    await expectConvexError(
+      asOutsider.mutation(api.workSchedules.upsertMine, { days: validDays }),
+      "UNAUTHORIZED",
+    );
+
+    // Reject invalid HH:MM
+    await expectConvexError(
+      asMember.mutation(api.workSchedules.upsertMine, {
+        days: validDays.map((d) =>
+          d.day === "mon" ? { ...d, start: "25:00" } : d,
+        ),
+      }),
+    );
+
+    // Reject start >= end when enabled
+    await expectConvexError(
+      asMember.mutation(api.workSchedules.upsertMine, {
+        days: validDays.map((d) =>
+          d.day === "mon" ? { ...d, start: "18:00", end: "17:00" } : d,
+        ),
+      }),
+    );
+
+    // Reject missing/duplicate days
+    await expectConvexError(
+      asMember.mutation(api.workSchedules.upsertMine, {
+        days: validDays.slice(0, 6),
+      }),
+    );
+
+    // Create schedule (out-of-order input gets normalized mon..sun)
+    await asMember.mutation(api.workSchedules.upsertMine, {
+      timezone: "America/Bogota",
+      note: "Disponible por chat",
+      days: validDays,
+    });
+
+    // Update schedule and clear note with null
+    await asMember.mutation(api.workSchedules.upsertMine, {
+      note: null,
+      days: validDays.map((d) =>
+        d.day === "fri" ? { ...d, end: "15:00" } : d,
+      ),
+    });
+
+    const teamViewFromAdmin = await asAdmin.query(
+      api.workSchedules.listTeamSchedules,
+      {},
+    );
+    expect(teamViewFromAdmin).toHaveLength(2);
+    expect(teamViewFromAdmin[0].isMe).toBe(true);
+    expect(teamViewFromAdmin[0].user._id).toBe(adminId);
+    expect(teamViewFromAdmin[0].schedule).toBeNull();
+
+    const memberEntry = teamViewFromAdmin[1];
+    expect(memberEntry.isMe).toBe(false);
+    expect(memberEntry.user._id).toBe(memberId);
+    expect(memberEntry.schedule?.timezone).toBe("America/Bogota");
+    expect(memberEntry.schedule?.note).toBeNull();
+    expect(memberEntry.schedule?.days.map((d) => d.day)).toEqual([
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri",
+      "sat",
+      "sun",
+    ]);
+    expect(
+      memberEntry.schedule?.days.find((d) => d.day === "fri")?.end,
+    ).toBe("15:00");
+
+    const teamViewFromMember = await asMember.query(
+      api.workSchedules.listTeamSchedules,
+      {},
+    );
+    expect(teamViewFromMember[0].isMe).toBe(true);
+    expect(teamViewFromMember[0].user._id).toBe(memberId);
+  });
 });

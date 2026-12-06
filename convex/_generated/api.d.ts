@@ -17,6 +17,7 @@ import type * as personalTasks from "../personalTasks.js";
 import type * as projects from "../projects.js";
 import type * as tasks from "../tasks.js";
 import type * as users from "../users.js";
+import type * as workSchedules from "../workSchedules.js";
 
 import type {
   ApiFromModules,
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   projects: typeof projects;
   tasks: typeof tasks;
   users: typeof users;
+  workSchedules: typeof workSchedules;
 }>;
 
 /**
