@@ -36,9 +36,15 @@
 | **Estilos & UI** | `tailwindcss`, `shadcn/ui`, `lucide-react` | Sistema de componentes accesibles, responsive e iconografía. | Gratis (OSS) |
 | **Formularios y Validación** | `react-hook-form`, `zod` | Validación tipada de entrada en cliente y formularios limpios. | Gratis (OSS) |
 | **Base de Datos + Realtime + Backend** | `convex` | Almacenamiento documental relacional, funciones TypeScript (`query`/`mutation`) y sincronización WebSocket automática. | **Free Tier** (~1M function calls/mes; holgado para ~5 usuarios activos) |
-| **Autenticación** | `@convex-dev/auth`, `@auth/core` | Login con Google OAuth 2.0 y gestión de sesiones dentro de Convex. | Gratis (incluido en Convex) |
+| **Autenticación** | `@convex-dev/auth` (`^2.1.0`) | Login con Google OAuth 2.0 y gestión de sesiones vía Convex Components (`setupConvexAuth` + `setupGoogle`, sin `@auth/core`). | Gratis (incluido en Convex) |
 | **Hosting Frontend** | **Vercel** | Despliegue web con HTTPS y CI/CD desde GitHub. | **Hobby ($0/mes)** — *Uso estrictamente no comercial / personal* |
 | **Proveedor OAuth** | **Google Cloud Console** | Credenciales `Client ID` y `Client Secret` para inicio de sesión con Gmail/Google. | Gratis |
+
+### Versiones verificadas en local (`package.json`, Node.js `v26.3.0`, npm `11.16.0`)
+- **Frontend / Core:** `next` `16.5.0`, `react` `19.3.1`, `react-dom` `19.3.1`, `typescript` `^5`.
+- **Estilos y UI:** `tailwindcss` `4.3.3`, `@tailwindcss/turbopack` `4.3.3`, `shadcn` `^4.24.1` (`@base-ui/react` `^1.9.0`), `tw-animate-css` `^1.4.0`, `class-variance-authority` `^0.7.1`, `lucide-react` `^1.88.0`.
+- **Formularios y validación:** `react-hook-form` `^7.93.0`, `zod` `^4.6.7`, `@hookform/resolvers` `^7.0.12`.
+- **Backend y Auth:** `convex` `^1.51.1`, `@convex-dev/auth` `^2.1.0`.
 
 ### Observación sobre la sostenibilidad del tier gratuito
 Para un equipo de ~5 personas, el consumo de lecturas/escrituras y ancho de banda en Convex y Vercel se mantiene muy por debajo de los límites gratuitos, siempre que:
@@ -91,9 +97,9 @@ Para un equipo de ~5 personas, el consumo de lecturas/escrituras y ancho de band
 
 El sistema se apoya en **5 tablas principales**:
 
-1. **`users`** *(integrada con Convex Auth)*:
+1. **`users`** *(tabla propia de la app vinculada a Convex Auth v2)*:
    - Campos: `name` (`string`), `email` (`string`, índice `by_email`), `image` (`string`, opcional).
-   - **Nota técnica:** Al usar `@convex-dev/auth/server`, el esquema debe incluir `...authTables` y extender/personalizar la tabla `users` de forma compatible con los campos internos de Convex Auth, sin romper las tablas auxiliares de sesiones y cuentas.
+   - **Nota técnica (`@convex-dev/auth@2.1.0`):** Esta versión usa **Convex Components** (`convex/convex.config.ts`). Las sesiones, refresh tokens y cuentas OAuth viven aisladas dentro de los componentes (`auth` y `authGoogle`), por lo que **no requiere `...authTables`** en `convex/schema.ts` ni instalar `@auth/core`. La app mantiene su propia tabla `users` y callbacks `createUser` / `onSignIn`.
 2. **`allowedUsers`** *(lista blanca administrada por el admin)*:
    - Campos: `email` (`string`, guardado en minúsculas, índice `by_email`), `role` (`"admin" | "member"`), `addedAt` (`number`).
 3. **`projects`**:
@@ -126,14 +132,14 @@ El sistema se apoya en **5 tablas principales**:
 ```text
 ├── convex/
 │   ├── _generated/          # Generado automáticamente por Convex
-│   ├── auth.ts              # Configuración de Google OAuth (Convex Auth)
-│   ├── auth.config.ts       # Configuración del proveedor de auth
-│   ├── http.ts              # Rutas HTTP requeridas por Convex Auth
-│   ├── schema.ts            # Definición de tablas e índices
+│   ├── convex.config.ts     # Registro de componentes auth y authGoogle (@convex-dev/auth v2)
+│   ├── auth.ts              # setupConvexAuth + setupGoogle (callbacks createUser/onSignIn)
+│   ├── http.ts              # Rutas HTTP requeridas por los componentes de Convex Auth
+│   ├── schema.ts            # Definición de las 5 tablas e índices de la app
 │   ├── lib/
 │   │   └── permissions.ts   # Helpers: requireAllowedUser(), requireAdmin()
 │   ├── allowlist.ts         # Queries/Mutations para gestionar correos permitidos
-│   ├── projects.ts          # CRUD de proyectos y gestión de miembros
+│   ├── projects.ts          # CRUD de proyectos
 │   └── tasks.ts             # CRUD de tareas en tiempo real
 ├── src/
 │   ├── app/
@@ -156,22 +162,22 @@ El sistema se apoya en **5 tablas principales**:
   - `CONVEX_DEPLOYMENT` (generado por `npx convex dev`)
   - `NEXT_PUBLIC_CONVEX_URL`
 - **Dashboard de Convex:**
-  - `AUTH_GOOGLE_ID`
-  - `AUTH_GOOGLE_SECRET`
+  - `AUTH_GOOGLE_CLIENT_ID`
+  - `AUTH_GOOGLE_CLIENT_SECRET`
   - `SITE_URL` (`http://localhost:3000` en local; URL de Vercel en producción)
   - `ADMIN_EMAIL` (semilla del administrador inicial)
-  - *(Nota: Convex Auth requiere además `JWT_PRIVATE_KEY` y `JWKS`, generables mediante CLI/setup de `@convex-dev/auth`).*
+  - *(Nota: `@convex-dev/auth@2.1.0` firma los JWT directamente con la clave del deployment vía `ctx.auth.signJwt`, por lo que **no requiere `JWT_PRIVATE_KEY` ni `JWKS` manuales**.)*
 - **Google Cloud Console:**
-  - Proyecto nuevo → **OAuth Consent Screen** (External) → **OAuth 2.0 Client ID** (Web Application).
-  - Authorized redirect URI: `https://<tu-deployment>.convex.site/api/auth/callback/google` (nota: el dominio de callback HTTP de Convex termina en `.convex.site`, distinto de `.convex.cloud`).
+  - Proyecto nuevo → **OAuth Consent Screen** (External, modo Testing) → **OAuth 2.0 Client ID** (Web Application).
+  - Authorized redirect URI: `https://<tu-deployment>.convex.site/oauth/google/callback` (el componente `authGoogle` montado con `httpPrefix: "/oauth/google"` escucha en `.convex.site`, distinto de `.convex.cloud`).
 
 ---
 
 ## 7. Análisis de Riesgos Técnicos y Puntos de Atención (Pitfalls)
 
 1. **Compatibilidad de versiones en inicialización (`create-next-app@latest`):**
-   - Las versiones más recientes de Next.js (Next 15/16), React 19 y Tailwind CSS v4 han introducido cambios relevantes (p. ej. reemplazo o convivencia de `middleware.ts` con `proxy.ts` en Next 16, y configuración CSS-first en Tailwind v4 para `shadcn/ui`).
-   - `@convex-dev/auth` y `@auth/core` requieren versiones compatibles entre sí y configuración explícita de `JWT_PRIVATE_KEY` / `JWKS` en Convex. En Fase 1 se deben fijar y verificar versiones compatibles antes de construir encima.
+   - Next.js `16.5.0`, React `19.3.1`, Tailwind CSS `4.3.3` (`@tailwindcss/turbopack`) y `shadcn` `4.24.1` quedaron validados compilando en limpio bajo `Node.js v26.3.0`.
+   - `@convex-dev/auth@2.1.0` cambió frente al blueprint original: ahora opera mediante **Convex Components** (`convex/convex.config.ts`, `setupConvexAuth`, `setupGoogle`), no depende de `@auth/core` ni de `...authTables` ni de `JWT_PRIVATE_KEY`/`JWKS` manuales, y expone el callback OAuth en `/oauth/google/callback` con variables `AUTH_GOOGLE_CLIENT_ID` y `AUTH_GOOGLE_CLIENT_SECRET`.
 2. **Google OAuth Consent Screen en modo *Testing*:**
    - Mientras la app en Google Cloud Console permanezca en estado *Testing* (sin publicar/verificar), Google bloquea con `Error 403: access_denied` a cualquier cuenta que no esté agregada manualmente como **Test User** en Google Cloud Console, incluso si el admin ya la añadió en `allowedUsers`.
    - **Mitigación:** Para ~5 usuarios conocidos, añadirlos explícitamente como *Test Users* en Google Cloud Console (el límite gratuito es de 100 test users, suficiente para ECO).
@@ -184,7 +190,7 @@ El sistema se apoya en **5 tablas principales**:
 5. **Seguridad de credenciales y reglas de repositorio:**
    - Nunca subir `.env.local` ni secretos de Google/Convex a Git. Además, al trabajar en `d:\Cosas\Personal\ECO`, toda operación Git futura debe usar la cuenta personal (`Julian` / `credential.namespace=personal`).
 6. **Entorno local detectado (`Node.js v26.3.0` + `npm 11.16.0`):**
-   - El entorno local cuenta con Node `v26.3.0` y `npm 11.16.0` (sin `pnpm` instalado). En la Fase 1 se deberá validar la compatibilidad de Next.js, Convex CLI y `@convex-dev/auth` bajo esta versión de Node antes de construir funcionalidades.
+   - Validado en Fase 1 (`tsc --noEmit`, `eslint` y `next build` en verde). Nota operativa: Next.js `16.5.0` cachea errores de Turbopack en `.next/cache/turbopack`, por lo que si un build falla en un entorno con loopback restringido conviene limpiar `.next` antes de reintentar (ver `ERR-001` en `04-fallos-y-aprendizajes.md`).
 
 ---
 

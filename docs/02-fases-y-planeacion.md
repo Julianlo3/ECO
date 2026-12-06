@@ -1,6 +1,6 @@
 # 02 — Fases de Desarrollo y Planeación (HITL)
 
-> **Estado actual:** `Aprobada — Fase 0 completada (2026-12-05) | Lista para iniciar Fase 1 con luz verde HITL`  
+> **Estado actual:** `Fase 1 (Parte local completada 2026-12-05) — Pendiente configuración externa HITL (05-guia-configuracion-externa.md)`  
 > **Metodología:** Human-in-the-Loop (HITL) + Subagentes especializados  
 > **Última actualización:** 2026-12-05
 
@@ -27,23 +27,27 @@ Cada fase sigue el ciclo:
   - `assignedTo` opcional en `tasks`.
   - MVP enfocado en Auth + Allowlist + Proyectos compartidos + Tareas en tiempo real + "Mis Tareas".
 
-### Fase 1: Inicialización del Proyecto y Configuración Externa
+### Fase 1: Inicialización del Proyecto y Configuración Externa — `Base local completada (2026-12-05) | Pendiente setup externo HITL`
 - **Objetivo:** Crear la base Next.js + TypeScript + Tailwind + `shadcn/ui` + Convex y enlazar las cuentas/variables externas gratuitas.
-- **Trabajo previsto:**
-  - Inicializar Next.js (`--typescript --tailwind --eslint --app --src-dir`) con `npm` e instalar `convex`, `@convex-dev/auth`, `@auth/core`, `lucide-react`, `zod`, `react-hook-form` y `shadcn/ui`, aislando cada avance en commits pequeños y funcionales.
-  - Validar compatibilidad de versiones bajo **Node.js `v26.3.0` / `npm 11.16.0`** (Next.js `middleware.ts` vs `proxy.ts`, React 19, Tailwind v4, Convex Auth).
-  - Inicializar proyecto en Convex (`npx convex dev`) y configurar `.env.local`.
-  - Guiar al usuario en el paso manual de **Google Cloud Console** (OAuth Consent Screen en Testing, Test Users, Client ID/Secret y Callback URI `https://<deployment>.convex.site/api/auth/callback/google`) y variables en Convex Dashboard (`AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, `SITE_URL`, `ADMIN_EMAIL`, `JWT_PRIVATE_KEY`, `JWKS`).
+- **Completado en local:**
+  - Base Next.js `16.5.0` (`--typescript --tailwind --eslint --app --src-dir`) con React `19.3.1` y Tailwind `4.3.3` bajo `npm`.
+  - Instaladas dependencias: `convex`, `@convex-dev/auth` (`2.1.0`), `lucide-react`, `zod`, `react-hook-form`, `@hookform/resolvers` e inicializado `shadcn/ui` (`4.24.1` + `button.tsx`).
+  - Verificados `tsc --noEmit`, `eslint` y `next build` bajo `Node.js v26.3.0`.
+  - Creada la guía paso a paso en [05-guia-configuracion-externa.md](./05-guia-configuracion-externa.md).
+- **Pendiente (Acción manual HITL del usuario):**
+  - Ejecutar `npx convex dev` para enlazar Convex Cloud y generar `.env.local`.
+  - Configurar **Google Cloud Console** (OAuth Consent Screen en Testing, Test Users, Client ID/Secret y Callback URI `https://<deployment>.convex.site/oauth/google/callback`) y variables en Convex Dashboard (`AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET`, `SITE_URL`, `ADMIN_EMAIL`).
 - **Criterio de salida (DoD):** App arranca en local conectada a Convex sin errores de build/tipos y `.env.local` excluido de Git.
 
 ### Fase 2: Autenticación Google, Lista Blanca (`allowedUsers`) y Bootstrap Admin
 - **Objetivo:** Asegurar que solo correos autorizados accedan al sistema y habilitar el panel `/admin`.
 - **Trabajo previsto:**
-  - Definir `convex/schema.ts` con `...authTables`, `allowedUsers`, `projects`, `projectMembers` (reservada para post-MVP) y `tasks` (`assignedTo` opcional e índices `by_project`, `by_assignee`, `by_project_and_status`).
-  - Configurar `convex/auth.ts`, `convex/auth.config.ts` y `convex/http.ts`.
+  - Definir `convex/convex.config.ts` registrando los componentes de `@convex-dev/auth@2.1.0` (`auth` y `authGoogle` con `httpPrefix: "/oauth/google"`).
+  - Definir `convex/schema.ts` con tabla propia `users`, `allowedUsers`, `projects`, `projectMembers` (reservada para post-MVP) y `tasks` (`assignedTo` opcional e índices `by_project`, `by_assignee`, `by_project_and_status`).
+  - Configurar `convex/auth.ts` (`setupConvexAuth`, `setupGoogle` con callbacks `createUser`/`onSignIn`) y `convex/http.ts`.
   - Implementar `convex/lib/permissions.ts` (`requireAllowedUser`, `requireAdmin` y bootstrap automático de `ADMIN_EMAIL` en minúsculas).
   - Implementar `convex/allowlist.ts` (alta/baja/cambio de rol evitando auto-bloqueo del único admin), `src/app/login/page.tsx`, pantalla limpia *"Acceso no autorizado — solicita acceso al administrador"* y `src/app/admin/page.tsx`.
-  - Configurar protección de rutas en Next.js según la versión instalada.
+  - Configurar protección de rutas en Next.js `16.5.0`.
 - **Criterio de salida (DoD):** Login con cuenta `ADMIN_EMAIL` exitoso, bloqueo comprobado con cuenta no autorizada y gestión de correos operativa en `/admin`.
 
 ### Fase 3: Proyectos Compartidos y Dashboard Principal
