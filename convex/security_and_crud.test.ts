@@ -740,4 +740,164 @@ describe("ECO Convex security, allowlist and CRUD", () => {
     await asMember.mutation(api.personalTasks.remove, { id: freePersonalId });
     expect(await asMember.query(api.personalTasks.list, {})).toHaveLength(2);
   });
+
+  it("supports project embedded JSON resources CRUD, import merge/replace, URL anti-XSS validation, 50-item cap and auth", async () => {
+    const { asUser: asAdmin } = await createAuthenticatedUser(t, {
+      name: "Admin",
+      email: "admin@example.com",
+      role: "admin",
+    });
+    const { asUser: asMember } = await createAuthenticatedUser(t, {
+      name: "Member",
+      email: "member@example.com",
+      role: "member",
+    });
+    const { asUser: asOutsider } = await createAuthenticatedUser(t, {
+      name: "Outsider",
+      email: "outsider@example.com",
+    });
+
+    const projectId = await asAdmin.mutation(api.projects.create, {
+      name: "Proyecto Recursos",
+    });
+
+    await expectConvexError(
+      t.mutation(api.projects.addResource, {
+        projectId,
+        title: "Unauth",
+        url: "https://example.com",
+      }),
+      "UNAUTHENTICATED",
+    );
+    await expectConvexError(
+      asOutsider.mutation(api.projects.addResource, {
+        projectId,
+        title: "Unauthorized",
+        url: "https://example.com",
+      }),
+      "UNAUTHORIZED",
+    );
+
+    // Reject malicious / invalid URLs
+    await expectConvexError(
+      asMember.mutation(api.projects.addResource, {
+        projectId,
+        title: "XSS JS",
+        url: "javascript:alert(1)",
+      }),
+    );
+    await expectConvexError(
+      asMember.mutation(api.projects.addResource, {
+        projectId,
+        title: "XSS Data",
+        url: "data:text/html,<script>alert(1)</script>",
+      }),
+    );
+
+    const resId = await asMember.mutation(api.projects.addResource, {
+      projectId,
+      title: "Docs Convex",
+      url: "https://docs.convex.dev",
+      category: "Documentación",
+    });
+    expect(resId).toBeTruthy();
+
+    let listed = await asMember.query(api.projects.list, {});
+    expect(listed[0].resourceCount).toBe(1);
+
+    await asMember.mutation(api.projects.updateResource, {
+      projectId,
+      resourceId: resId,
+      title: "Convex Docs",
+      url: "https://docs.convex.dev/home",
+      category: null,
+    });
+
+    const afterUpdate = await asMember.query(api.projects.get, {
+      id: projectId,
+    });
+    expect(afterUpdate?.resources).toHaveLength(1);
+    expect(afterUpdate?.resources?.[0]).toEqual({
+      id: resId,
+      title: "Convex Docs",
+      url: "https://docs.convex.dev/home",
+    });
+
+    // Reject malicious URL on importResourcesJson
+    await expectConvexError(
+      asMember.mutation(api.projects.importResourcesJson, {
+        projectId,
+        mode: "merge",
+        items: [{ title: "Mal", url: "javascript:alert(1)" }],
+      }),
+    );
+
+    // Merge deduplicates existing URL and repeated URLs in input
+    const mergeResult = await asMember.mutation(
+      api.projects.importResourcesJson,
+      {
+        projectId,
+        mode: "merge",
+        items: [
+          {
+            title: "Duplicado",
+            url: "https://docs.convex.dev/home",
+            category: "Ignorado",
+          },
+          {
+            title: "Figma",
+            url: "https://figma.com/file/123",
+            category: "Diseño",
+          },
+          {
+            title: "Figma dup",
+            url: "https://figma.com/file/123",
+          },
+        ],
+      },
+    );
+    expect(mergeResult).toEqual({ count: 2 });
+
+    await asMember.mutation(api.projects.removeResource, {
+      projectId,
+      resourceId: resId,
+    });
+    const afterRemove = await asMember.query(api.projects.get, {
+      id: projectId,
+    });
+    expect(afterRemove?.resources).toHaveLength(1);
+    expect(afterRemove?.resources?.[0].title).toBe("Figma");
+
+    // Enforce 50-resource cap
+    const overLimit = Array.from({ length: 51 }, (_, i) => ({
+      title: `Recurso ${i}`,
+      url: `https://example.com/${i}`,
+    }));
+    await expectConvexError(
+      asAdmin.mutation(api.projects.importResourcesJson, {
+        projectId,
+        mode: "replace",
+        items: overLimit,
+      }),
+    );
+
+    // Replace mode succeeds with <= 50 items
+    const replaceResult = await asAdmin.mutation(
+      api.projects.importResourcesJson,
+      {
+        projectId,
+        mode: "replace",
+        items: [
+          {
+            title: "Repo GitHub",
+            url: "https://github.com/example/eco",
+            category: "Código",
+          },
+        ],
+      },
+    );
+    expect(replaceResult).toEqual({ count: 1 });
+    listed = await asAdmin.query(api.projects.list, {});
+    expect(listed[0].resourceCount).toBe(1);
+  });
 });

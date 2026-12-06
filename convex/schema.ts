@@ -19,6 +19,16 @@ export default defineSchema({
     description: v.optional(v.string()),
     createdBy: v.id("users"),
     createdAt: v.number(),
+    resources: v.optional(
+      v.array(
+        v.object({
+          id: v.string(),
+          title: v.string(),
+          url: v.string(),
+          category: v.optional(v.string()),
+        }),
+      ),
+    ),
   }),
 
   projectMembers: defineTable({
