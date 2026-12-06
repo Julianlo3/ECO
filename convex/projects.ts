@@ -1,57 +1,15 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requireAllowedUser } from "./lib/permissions";
+import {
+  buildResourceItem,
+  MAX_RESOURCES,
+  mergeOrReplaceResources,
+  normalizeOptionalText,
+  resourceInputValidator,
+} from "./lib/resources";
 
-const MAX_PROJECT_RESOURCES = 50;
-
-type ProjectResource = {
-  id: string;
-  title: string;
-  url: string;
-  category?: string;
-};
-
-function normalizeOptionalText(value: string | undefined | null): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : undefined;
-}
-
-function validateResourceTitle(raw: string): string {
-  const title = raw.trim();
-  if (title.length === 0) {
-    throw new ConvexError("El título del recurso no puede estar vacío.");
-  }
-  return title;
-}
-
-function validateResourceUrl(raw: string): string {
-  const trimmed = raw.trim();
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new ConvexError("La URL debe comenzar con http:// o https://.");
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    throw new ConvexError("La URL debe comenzar con http:// o https://.");
-  }
-  return trimmed;
-}
-
-function buildResourceItem(input: {
-  id: string;
-  title: string;
-  url: string;
-  category?: string | null;
-}): ProjectResource {
-  const title = validateResourceTitle(input.title);
-  const url = validateResourceUrl(input.url);
-  const category = normalizeOptionalText(input.category);
-
-  return category
-    ? { id: input.id, title, url, category }
-    : { id: input.id, title, url };
-}
+const LIMIT_ERROR_MESSAGE = `Un proyecto puede tener como máximo ${MAX_RESOURCES} recursos.`;
 
 export const list = query({
   args: {},
@@ -199,10 +157,8 @@ export const addResource = mutation({
     }
 
     const current = project.resources ?? [];
-    if (current.length >= MAX_PROJECT_RESOURCES) {
-      throw new ConvexError(
-        `Un proyecto puede tener como máximo ${MAX_PROJECT_RESOURCES} recursos.`,
-      );
+    if (current.length >= MAX_RESOURCES) {
+      throw new ConvexError(LIMIT_ERROR_MESSAGE);
     }
 
     const id = crypto.randomUUID();
@@ -293,13 +249,7 @@ export const importResourcesJson = mutation({
   args: {
     projectId: v.id("projects"),
     mode: v.union(v.literal("merge"), v.literal("replace")),
-    items: v.array(
-      v.object({
-        title: v.string(),
-        url: v.string(),
-        category: v.optional(v.string()),
-      }),
-    ),
+    items: v.array(resourceInputValidator),
   },
   handler: async (ctx, args) => {
     await requireAllowedUser(ctx);
@@ -309,42 +259,12 @@ export const importResourcesJson = mutation({
       throw new ConvexError("El proyecto no existe.");
     }
 
-    const validatedIncoming = args.items.map((item) =>
-      buildResourceItem({
-        id: crypto.randomUUID(),
-        title: item.title,
-        url: item.url,
-        category: item.category,
-      }),
+    const nextResources = mergeOrReplaceResources(
+      project.resources ?? [],
+      args.mode,
+      args.items,
+      LIMIT_ERROR_MESSAGE,
     );
-
-    let nextResources: ProjectResource[];
-    if (args.mode === "replace") {
-      if (validatedIncoming.length > MAX_PROJECT_RESOURCES) {
-        throw new ConvexError(
-          `Un proyecto puede tener como máximo ${MAX_PROJECT_RESOURCES} recursos.`,
-        );
-      }
-      nextResources = validatedIncoming;
-    } else {
-      const current = project.resources ?? [];
-      const seenUrls = new Set(current.map((item) => item.url));
-      const toAdd: ProjectResource[] = [];
-
-      for (const item of validatedIncoming) {
-        if (!seenUrls.has(item.url)) {
-          seenUrls.add(item.url);
-          toAdd.push(item);
-        }
-      }
-
-      nextResources = [...current, ...toAdd];
-      if (nextResources.length > MAX_PROJECT_RESOURCES) {
-        throw new ConvexError(
-          `Un proyecto puede tener como máximo ${MAX_PROJECT_RESOURCES} recursos.`,
-        );
-      }
-    }
 
     await ctx.db.patch("projects", args.projectId, {
       resources: nextResources.length > 0 ? nextResources : undefined,

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { resourceObjectValidator } from "./lib/resources";
 
 export default defineSchema({
   users: defineTable({
@@ -19,16 +20,7 @@ export default defineSchema({
     description: v.optional(v.string()),
     createdBy: v.id("users"),
     createdAt: v.number(),
-    resources: v.optional(
-      v.array(
-        v.object({
-          id: v.string(),
-          title: v.string(),
-          url: v.string(),
-          category: v.optional(v.string()),
-        }),
-      ),
-    ),
+    resources: v.optional(v.array(resourceObjectValidator)),
   }),
 
   projectMembers: defineTable({
@@ -92,4 +84,10 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_and_status", ["ownerId", "status"]),
+
+  personalResourceBooks: defineTable({
+    ownerId: v.id("users"),
+    resources: v.array(resourceObjectValidator),
+    updatedAt: v.number(),
+  }).index("by_owner", ["ownerId"]),
 });

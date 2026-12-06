@@ -11,6 +11,8 @@
 import type * as allowlist from "../allowlist.js";
 import type * as auth from "../auth.js";
 import type * as lib_permissions from "../lib/permissions.js";
+import type * as lib_resources from "../lib/resources.js";
+import type * as personalResources from "../personalResources.js";
 import type * as personalTasks from "../personalTasks.js";
 import type * as projects from "../projects.js";
 import type * as tasks from "../tasks.js";
@@ -26,6 +28,8 @@ declare const fullApi: ApiFromModules<{
   allowlist: typeof allowlist;
   auth: typeof auth;
   "lib/permissions": typeof lib_permissions;
+  "lib/resources": typeof lib_resources;
+  personalResources: typeof personalResources;
   personalTasks: typeof personalTasks;
   projects: typeof projects;
   tasks: typeof tasks;

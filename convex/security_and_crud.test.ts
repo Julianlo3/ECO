@@ -900,4 +900,162 @@ describe("ECO Convex security, allowlist and CRUD", () => {
     listed = await asAdmin.query(api.projects.list, {});
     expect(listed[0].resourceCount).toBe(1);
   });
+
+  it("supports private personalResources CRUD, importJson, anti-XSS validation and strict owner isolation", async () => {
+    const { userId: adminId, asUser: asAdmin } = await createAuthenticatedUser(
+      t,
+      {
+        name: "Admin",
+        email: "admin@example.com",
+        role: "admin",
+      },
+    );
+    const { userId: memberId, asUser: asMember } =
+      await createAuthenticatedUser(t, {
+        name: "Member",
+        email: "member@example.com",
+        role: "member",
+      });
+    const { asUser: asOutsider } = await createAuthenticatedUser(t, {
+      name: "Outsider",
+      email: "outsider@example.com",
+    });
+
+    await expectConvexError(
+      t.query(api.personalResources.list, {}),
+      "UNAUTHENTICATED",
+    );
+    await expectConvexError(
+      asOutsider.mutation(api.personalResources.add, {
+        title: "Blocked",
+        url: "https://example.com",
+      }),
+      "UNAUTHORIZED",
+    );
+
+    await expectConvexError(
+      asMember.mutation(api.personalResources.add, {
+        title: "XSS JS",
+        url: "javascript:alert(1)",
+      }),
+    );
+    await expectConvexError(
+      asMember.mutation(api.personalResources.add, {
+        title: "XSS Data",
+        url: "data:text/html,<script>alert(1)</script>",
+      }),
+    );
+
+    const id1 = await asMember.mutation(api.personalResources.add, {
+      title: "Notas privadas",
+      url: "https://notes.example.com",
+      category: "Personal",
+    });
+    expect(id1).toBeTruthy();
+
+    // Strict privacy: admin cannot see or mutate member's personal resources
+    expect(await asAdmin.query(api.personalResources.list, {})).toEqual([]);
+    await expectConvexError(
+      asAdmin.mutation(api.personalResources.update, {
+        resourceId: id1,
+        title: "Robado",
+        url: "https://evil.example.com",
+      }),
+    );
+    await expectConvexError(
+      asAdmin.mutation(api.personalResources.remove, {
+        resourceId: id1,
+      }),
+    );
+
+    // Admin creating own book does not affect member's book
+    await asAdmin.mutation(api.personalResources.add, {
+      title: "Admin privado",
+      url: "https://admin.example.com",
+    });
+    expect(await asAdmin.query(api.personalResources.list, {})).toHaveLength(
+      1,
+    );
+
+    await asMember.mutation(api.personalResources.update, {
+      resourceId: id1,
+      title: "Notas privadas v2",
+      url: "https://notes.example.com/v2",
+      category: null,
+    });
+    const memberListAfterUpdate = await asMember.query(
+      api.personalResources.list,
+      {},
+    );
+    expect(memberListAfterUpdate).toEqual([
+      {
+        id: id1,
+        title: "Notas privadas v2",
+        url: "https://notes.example.com/v2",
+      },
+    ]);
+
+    await expectConvexError(
+      asMember.mutation(api.personalResources.importJson, {
+        mode: "merge",
+        items: [{ title: "Bad", url: "javascript:alert(2)" }],
+      }),
+    );
+
+    const mergeResult = await asMember.mutation(
+      api.personalResources.importJson,
+      {
+        mode: "merge",
+        items: [
+          {
+            title: "Duplicado",
+            url: "https://notes.example.com/v2",
+          },
+          {
+            title: "Lecturas",
+            url: "https://read.example.com",
+            category: "Lectura",
+          },
+        ],
+      },
+    );
+    expect(mergeResult).toEqual({ count: 2 });
+
+    await asMember.mutation(api.personalResources.remove, {
+      resourceId: id1,
+    });
+    expect(await asMember.query(api.personalResources.list, {})).toHaveLength(
+      1,
+    );
+
+    const overLimit = Array.from({ length: 51 }, (_, i) => ({
+      title: `Item ${i}`,
+      url: `https://example.com/${i}`,
+    }));
+    await expectConvexError(
+      asMember.mutation(api.personalResources.importJson, {
+        mode: "replace",
+        items: overLimit,
+      }),
+    );
+
+    const replaceResult = await asMember.mutation(
+      api.personalResources.importJson,
+      {
+        mode: "replace",
+        items: [{ title: "Solo uno", url: "https://solo.example.com" }],
+      },
+    );
+    expect(replaceResult).toEqual({ count: 1 });
+
+    // Verify physical isolation in personalResourceBooks table by ownerId
+    const books = await t.run(async (ctx) =>
+      ctx.db.query("personalResourceBooks").collect(),
+    );
+    expect(books).toHaveLength(2);
+    expect(books.find((b) => b.ownerId === memberId)?.resources).toHaveLength(
+      1,
+    );
+    expect(books.find((b) => b.ownerId === adminId)?.resources).toHaveLength(1);
+  });
 });
