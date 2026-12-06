@@ -71,8 +71,9 @@
 
 ## 3. Plan de Fases `v0.0.2` y Criterios de Salida (DoD)
 
-### Fase 2.1: Responsable y Ayudantes en Tareas Compartidas
-- **Alcance:** `convex/schema.ts` (`helperIds` + `taskHelpers`), `convex/tasks.ts` (`listByProject`, `listMine`, `create`, `update`, `remove`), `convex/projects.ts` (`remove` limpiando `taskHelpers`), pruebas en `convex/security_and_crud.test.ts` y actualización UI en `TaskFormDialog`, `TaskListView`, `TaskKanbanView` y `DashboardView`.
+### Fase 2.1: Responsable y Ayudantes en Tareas Compartidas — `Completada (2026-12-05)`
+- **Alcance:** `convex/schema.ts` (`helperIds` + `taskHelpers`), `convex/tasks.ts` (`listByProject`, `listMine`, `create`, `update`, `remove`), `convex/projects.ts` (`remove` limpiando `taskHelpers`), pruebas en `convex/security_and_crud.test.ts` y actualización UI en `TaskFormDialog`, `TaskListView`, `TaskKanbanView`, `TaskPeopleBadges` y `DashboardView`.
+- **Implementado y verificado:** Commits `fd03a65` (backend) y `fe91ed4` (frontend); `npm test` (7/7), `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 - **Criterio de salida (DoD):**
   - Crear/editar tareas con Responsable y múltiples Ayudantes funciona en Lista y Kanban.
   - `tasks.listMine` devuelve tareas donde el usuario es Responsable o Ayudante usando únicamente índices (`by_assignee` + `by_user`).
