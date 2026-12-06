@@ -9,6 +9,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   Loader2,
+  Lock,
   LogOut,
   Menu,
   ShieldCheck,
@@ -80,6 +81,7 @@ export function AppShell({ children, currentProjectId }: AppShellProps) {
   }
 
   const isDashboardActive = pathname === "/";
+  const isPersonalActive = pathname === "/personal";
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
@@ -120,6 +122,17 @@ export function AppShell({ children, currentProjectId }: AppShellProps) {
               >
                 <LayoutDashboard className="h-4 w-4" />
                 Dashboard
+              </Link>
+
+              <Link
+                href="/personal"
+                className={buttonVariants({
+                  variant: isPersonalActive ? "secondary" : "ghost",
+                  size: "sm",
+                })}
+              >
+                <Lock className="h-4 w-4" />
+                Personales
               </Link>
 
               <div className="flex items-center gap-1.5 pl-1">
@@ -276,6 +289,18 @@ export function AppShell({ children, currentProjectId }: AppShellProps) {
               >
                 <LayoutDashboard className="h-4 w-4" />
                 Dashboard principal
+              </Link>
+
+              <Link
+                href="/personal"
+                onClick={() => setMobileMenuOpen(false)}
+                className={buttonVariants({
+                  variant: isPersonalActive ? "secondary" : "outline",
+                  className: "w-full justify-start",
+                })}
+              >
+                <Lock className="h-4 w-4" />
+                Personales (privado)
               </Link>
 
               {allowedViewer?.role === "admin" ? (

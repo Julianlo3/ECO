@@ -9,6 +9,7 @@ import {
   CheckSquare,
   FolderKanban,
   Loader2,
+  Lock,
   Pencil,
   Plus,
   Trash2,
@@ -118,10 +119,25 @@ function DashboardContent() {
               </p>
             </div>
 
-            <Button onClick={handleOpenCreateProject} className="w-full sm:w-auto">
-              <Plus className="h-4 w-4" />
-              Nuevo proyecto
-            </Button>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <Link
+                href="/personal"
+                className={buttonVariants({
+                  variant: "outline",
+                  className: "w-full sm:w-auto",
+                })}
+              >
+                <Lock className="h-4 w-4" />
+                Ir a Tareas Personales
+              </Link>
+              <Button
+                onClick={handleOpenCreateProject}
+                className="w-full sm:w-auto"
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo proyecto
+              </Button>
+            </div>
           </div>
 
           {projects === undefined ? (
