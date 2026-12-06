@@ -37,7 +37,8 @@
   - CRUD y Exportar/Importar `.json` de recursos personales privados operativos en `/personal`, con aislamiento `ownerId === user._id` y rechazo anti-XSS probados en `convex/security_and_crud.test.ts`.
   - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 
-### Fase 3.2 — Asignación Semanal y por Día (`scheduledDate`) en Tareas de Proyecto
+### Fase 3.2 — Asignación Semanal y por Día (`scheduledDate`) en Tareas de Proyecto — `Completada (2026-12-05)`
+- **Implementado y verificado:** Commits `0ff15ce` (backend: `scheduledDate` con validación calendario `YYYY-MM-DD`, índices `by_project_and_scheduled` / `by_scheduled_date`, `setScheduledDate` y `listWeek`) y `1f83dd2` (frontend: `src/lib/weekDates.ts`, campo día asignado en `TaskFormDialog`, `TaskScheduleControls` en Lista/Kanban y vista `TaskWeekView` Lun–Dom); `npm test` (11/11), `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 - **Objetivo:** Planificar tareas de proyecto por día concreto de la semana (`Lun–Dom`) con reprogramación rápida en 1 clic cuando una tarea no se termina a tiempo.
 - **Diseño técnico:**
   - **En Convex (`convex/schema.ts`, `convex/tasks.ts`):**
