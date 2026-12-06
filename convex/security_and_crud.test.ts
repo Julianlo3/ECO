@@ -1058,4 +1058,116 @@ describe("ECO Convex security, allowlist and CRUD", () => {
     );
     expect(books.find((b) => b.ownerId === adminId)?.resources).toHaveLength(1);
   });
+
+  it("supports scheduledDate validation, setScheduledDate and listWeek by project or global", async () => {
+    const { userId: memberId, asUser: asMember } =
+      await createAuthenticatedUser(t, {
+        name: "Member",
+        email: "member@example.com",
+        role: "member",
+      });
+    const { asUser: asAdmin } = await createAuthenticatedUser(t, {
+      name: "Admin",
+      email: "admin@example.com",
+      role: "admin",
+    });
+
+    const projectA = await asAdmin.mutation(api.projects.create, {
+      name: "Proyecto Semana A",
+    });
+    const projectB = await asAdmin.mutation(api.projects.create, {
+      name: "Proyecto Semana B",
+    });
+
+    await expectConvexError(
+      asMember.mutation(api.tasks.create, {
+        projectId: projectA,
+        title: "Fecha invalida 1",
+        priority: "medium",
+        scheduledDate: "2026-02-30",
+      }),
+    );
+    await expectConvexError(
+      asMember.mutation(api.tasks.create, {
+        projectId: projectA,
+        title: "Fecha invalida 2",
+        priority: "medium",
+        scheduledDate: "abc",
+      }),
+    );
+
+    const taskA1 = await asMember.mutation(api.tasks.create, {
+      projectId: projectA,
+      title: "Lunes A",
+      priority: "high",
+      assignedTo: memberId,
+      scheduledDate: "2026-12-07",
+    });
+    const taskA2 = await asMember.mutation(api.tasks.create, {
+      projectId: projectA,
+      title: "Siguiente semana A",
+      priority: "low",
+      scheduledDate: "2026-12-14",
+    });
+    const taskB1 = await asAdmin.mutation(api.tasks.create, {
+      projectId: projectB,
+      title: "Miercoles B",
+      priority: "medium",
+      scheduledDate: "2026-12-09",
+    });
+
+    const weekProjectA = await asMember.query(api.tasks.listWeek, {
+      projectId: projectA,
+      startDate: "2026-12-07",
+      endDate: "2026-12-13",
+    });
+    expect(weekProjectA).toHaveLength(1);
+    expect(weekProjectA[0]).toMatchObject({
+      _id: taskA1,
+      projectName: "Proyecto Semana A",
+      scheduledDate: "2026-12-07",
+    });
+
+    const weekGlobal = await asMember.query(api.tasks.listWeek, {
+      startDate: "2026-12-07",
+      endDate: "2026-12-13",
+    });
+    expect(weekGlobal.map((item) => item._id).sort()).toEqual(
+      [taskA1, taskB1].sort(),
+    );
+
+    // Move taskA2 into the current week in 1 click
+    await asMember.mutation(api.tasks.setScheduledDate, {
+      id: taskA2,
+      scheduledDate: "2026-12-10",
+    });
+    await expectConvexError(
+      asMember.mutation(api.tasks.setScheduledDate, {
+        id: taskA2,
+        scheduledDate: "2026-02-30",
+      }),
+    );
+
+    const weekProjectAAfterMove = await asMember.query(api.tasks.listWeek, {
+      projectId: projectA,
+      startDate: "2026-12-07",
+      endDate: "2026-12-13",
+    });
+    expect(weekProjectAAfterMove.map((item) => item._id).sort()).toEqual(
+      [taskA1, taskA2].sort(),
+    );
+
+    // Clear scheduledDate with null
+    await asMember.mutation(api.tasks.setScheduledDate, {
+      id: taskA1,
+      scheduledDate: null,
+    });
+    const weekAfterClear = await asMember.query(api.tasks.listWeek, {
+      projectId: projectA,
+      startDate: "2026-12-07",
+      endDate: "2026-12-13",
+    });
+    expect(weekAfterClear).toHaveLength(1);
+    expect(weekAfterClear[0]._id).toBe(taskA2);
+  });
 });

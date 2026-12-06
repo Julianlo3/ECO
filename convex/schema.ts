@@ -50,11 +50,14 @@ export default defineSchema({
     assignedTo: v.optional(v.id("users")),
     helperIds: v.optional(v.array(v.id("users"))),
     dueDate: v.optional(v.number()),
+    scheduledDate: v.optional(v.string()),
     updatedAt: v.number(),
   })
     .index("by_project", ["projectId"])
     .index("by_assignee", ["assignedTo"])
-    .index("by_project_and_status", ["projectId", "status"]),
+    .index("by_project_and_status", ["projectId", "status"])
+    .index("by_project_and_scheduled", ["projectId", "scheduledDate"])
+    .index("by_scheduled_date", ["scheduledDate"]),
 
   taskHelpers: defineTable({
     taskId: v.id("tasks"),

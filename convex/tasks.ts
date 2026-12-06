@@ -9,6 +9,30 @@ import {
 import { requireAllowedUser } from "./lib/permissions";
 
 const MAX_HELPERS_PER_TASK = 20;
+const SCHEDULED_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function validateScheduledDate(raw: string): string {
+  const trimmed = raw.trim();
+  const match = SCHEDULED_DATE_PATTERN.exec(trimmed);
+  if (!match) {
+    throw new ConvexError("Fecha asignada inválida (usa formato YYYY-MM-DD).");
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utcDate = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    utcDate.getUTCFullYear() !== year ||
+    utcDate.getUTCMonth() + 1 !== month ||
+    utcDate.getUTCDate() !== day
+  ) {
+    throw new ConvexError("Fecha asignada inválida (usa formato YYYY-MM-DD).");
+  }
+
+  return trimmed;
+}
 
 const taskStatusValidator = v.union(
   v.literal("todo"),
@@ -265,6 +289,61 @@ export const listMine = query({
   },
 });
 
+export const listWeek = query({
+  args: {
+    projectId: v.optional(v.id("projects")),
+    startDate: v.string(),
+    endDate: v.string(),
+  },
+  handler: async (ctx, args) => {
+    await requireAllowedUser(ctx);
+
+    const startDate = validateScheduledDate(args.startDate);
+    const endDate = validateScheduledDate(args.endDate);
+    if (startDate > endDate) {
+      throw new ConvexError(
+        "El rango semanal es inválido: la fecha inicial debe ser menor o igual a la final.",
+      );
+    }
+
+    const projectId = args.projectId;
+    const tasks = projectId
+      ? await ctx.db
+          .query("tasks")
+          .withIndex("by_project_and_scheduled", (q) =>
+            q
+              .eq("projectId", projectId)
+              .gte("scheduledDate", startDate)
+              .lte("scheduledDate", endDate),
+          )
+          .take(200)
+      : await ctx.db
+          .query("tasks")
+          .withIndex("by_scheduled_date", (q) =>
+            q.gte("scheduledDate", startDate).lte("scheduledDate", endDate),
+          )
+          .take(200);
+
+    const userCache = new Map<Id<"users">, Doc<"users"> | null>();
+    const projectCache = new Map<Id<"projects">, Doc<"projects"> | null>();
+
+    return await Promise.all(
+      tasks.map(async (task) => {
+        const [actors, project] = await Promise.all([
+          hydrateTaskActors(ctx, userCache, task),
+          getCachedProject(ctx, projectCache, task.projectId),
+        ]);
+
+        return {
+          ...task,
+          projectName: project?.name ?? "Proyecto eliminado",
+          ...actors,
+        };
+      }),
+    );
+  },
+});
+
 export const create = mutation({
   args: {
     projectId: v.id("projects"),
@@ -275,6 +354,7 @@ export const create = mutation({
     assignedTo: v.optional(v.id("users")),
     helperIds: v.optional(v.array(v.id("users"))),
     dueDate: v.optional(v.number()),
+    scheduledDate: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const { user } = await requireAllowedUser(ctx);
@@ -300,6 +380,11 @@ export const create = mutation({
       ? await resolveHelperIds(ctx, args.helperIds, args.assignedTo)
       : [];
 
+    const scheduledDate =
+      args.scheduledDate !== undefined
+        ? validateScheduledDate(args.scheduledDate)
+        : undefined;
+
     const description = normalizeDescription(args.description);
 
     const taskId = await ctx.db.insert("tasks", {
@@ -312,6 +397,7 @@ export const create = mutation({
       assignedTo: args.assignedTo,
       helperIds: helperIds.length > 0 ? helperIds : undefined,
       dueDate: args.dueDate,
+      scheduledDate,
       updatedAt: Date.now(),
     });
 
@@ -336,6 +422,7 @@ export const update = mutation({
     assignedTo: v.optional(v.union(v.id("users"), v.null())),
     helperIds: v.optional(v.array(v.id("users"))),
     dueDate: v.optional(v.union(v.number(), v.null())),
+    scheduledDate: v.optional(v.union(v.string(), v.null())),
   },
   handler: async (ctx, args) => {
     await requireAllowedUser(ctx);
@@ -353,6 +440,7 @@ export const update = mutation({
       assignedTo?: Id<"users">;
       helperIds?: Id<"users">[];
       dueDate?: number;
+      scheduledDate?: string;
       updatedAt: number;
     } = {
       updatedAt: Date.now(),
@@ -410,7 +498,41 @@ export const update = mutation({
       patch.dueDate = args.dueDate === null ? undefined : args.dueDate;
     }
 
+    if (args.scheduledDate !== undefined) {
+      patch.scheduledDate =
+        args.scheduledDate === null
+          ? undefined
+          : validateScheduledDate(args.scheduledDate);
+    }
+
     await ctx.db.patch("tasks", args.id, patch);
+    return null;
+  },
+});
+
+export const setScheduledDate = mutation({
+  args: {
+    id: v.id("tasks"),
+    scheduledDate: v.union(v.string(), v.null()),
+  },
+  handler: async (ctx, args) => {
+    await requireAllowedUser(ctx);
+
+    const existing = await ctx.db.get("tasks", args.id);
+    if (!existing) {
+      throw new ConvexError("La tarea no existe.");
+    }
+
+    const scheduledDate =
+      args.scheduledDate === null
+        ? undefined
+        : validateScheduledDate(args.scheduledDate);
+
+    await ctx.db.patch("tasks", args.id, {
+      scheduledDate,
+      updatedAt: Date.now(),
+    });
+
     return null;
   },
 });
