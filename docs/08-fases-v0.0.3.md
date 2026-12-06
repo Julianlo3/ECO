@@ -21,7 +21,8 @@
 
 ## 2. Plan de Fases `v0.0.3` y Diseño Técnico
 
-### Fase 3.1 — Recursos debajo de la descripción del proyecto + Recursos Personales Privados
+### Fase 3.1 — Recursos debajo de la descripción del proyecto + Recursos Personales Privados — `Completada (2026-12-05)`
+- **Implementado y verificado:** Commits `5733aa1` (backend: `personalResourceBooks`, `convex/personalResources.ts`, helper compartido `convex/lib/resources.ts`) y `3ffb3c6` (frontend: `ResourcesSection` colapsable bajo la descripción del proyecto y `PersonalResourcesSection` en `/personal`); `npm test` (10/10), `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 - **Objetivo:** Hacer los recursos del proyecto inmediatamente accesibles debajo de su título/descripción y añadir un libro privado de recursos personales en `/personal`.
 - **Diseño técnico:**
   - **En `/projects/[id]` (`src/components/ProjectTasksView.tsx` + `src/components/ProjectResourcesView.tsx`):**
