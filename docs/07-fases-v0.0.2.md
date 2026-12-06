@@ -79,8 +79,9 @@
   - `tasks.listMine` devuelve tareas donde el usuario es Responsable o Ayudante usando únicamente índices (`by_assignee` + `by_user`).
   - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 
-### Fase 2.2: Apartado Privado de Tareas Personales (`/personal`)
-- **Alcance:** `convex/schema.ts` (`personalTasks` + índices `by_owner`, `by_owner_and_status`), `convex/personalTasks.ts` (CRUD privado + `setStatus`), pruebas de aislamiento entre usuarios (incluyendo rechazo `FORBIDDEN` incluso para admin) en `convex/security_and_crud.test.ts`, enlace en `AppShell` y vista `src/app/personal/page.tsx`.
+### Fase 2.2: Apartado Privado de Tareas Personales (`/personal`) — `Completada (2026-12-05)`
+- **Alcance:** `convex/schema.ts` (`personalTasks` + índices `by_owner`, `by_owner_and_status`), `convex/personalTasks.ts` (CRUD privado + `setStatus`), pruebas de aislamiento entre usuarios (incluyendo rechazo `FORBIDDEN` incluso para admin) en `convex/security_and_crud.test.ts`, enlace en `AppShell` y vista `src/app/personal/page.tsx` (`PersonalTasksView` + `PersonalTaskFormDialog`).
+- **Implementado y verificado:** Commits `0f6c065` (backend) y `b18bee4` (frontend); `npm test` (8/8), `npx tsc --noEmit`, `npm run lint` y `npm run build` (`/personal`) en verde.
 - **Criterio de salida (DoD):**
   - Usuario A y Admin no pueden leer, editar ni eliminar tareas personales de Usuario B (`FORBIDDEN`).
   - Enlace privado opcional hacia proyecto/tarea funciona sin exponer la tarea personal en vistas compartidas.
