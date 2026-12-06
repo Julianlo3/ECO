@@ -1,5 +1,5 @@
-import { HomeShell } from "@/components/HomeShell";
+import { DashboardView } from "@/components/DashboardView";
 
 export default function Home() {
-  return <HomeShell />;
+  return <DashboardView />;
 }
