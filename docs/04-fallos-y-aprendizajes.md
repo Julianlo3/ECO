@@ -15,6 +15,15 @@ Bitácora de errores técnicos, bloqueos de integración y lecciones aprendidas 
 - **Solución aplicada:** Eliminar la carpeta `.next` y ejecutar `npm run build` fuera del sandbox sin modificar `next.config.ts`.
 - **Prevención / Regla para agentes:** No ejecutar `next build` (Turbopack) en entornos con loopback TCP bloqueado; si ocurre `EACCES 127.0.0.1`, limpiar `.next` antes de reintentar `npm run build` con loopback habilitado.
 
+### ERR-002 — Error de validación Instant UI en `RootLayout` con Convex Auth SSR
+- **Fecha:** 2026-12-05
+- **Fase:** Fase 2
+- **Componente:** `src/app/layout.tsx` (`RootLayout`) + `next.config.ts` (`Next.js 16.5.0` `cacheComponents: true`)
+- **Síntoma / Error:** `An error occurred while attempting to validate instant UI. This error may be preventing the validation from completing.` en `<Suspense>` de `RootLayout` durante `next dev` tras iniciar sesión con Google.
+- **Causa raíz:** Con `cacheComponents: true`, Next.js `16.5.0` ejecuta por defecto la validación de Instant UI (`validationLevel: 'warning'`) en cada ruta durante desarrollo. Como `ConvexAuthNextjsServerProvider` lee cookies de sesión (`cookies()` + `connection()`) dentro del `<Suspense>` raíz, el validador de Instant UI falla al intentar validar un shell estático en rutas autenticadas.
+- **Solución aplicada:** Configurar `experimental.instantInsights.validationLevel = "manual-warning"` en `next.config.ts` para validar Instant UI solo en segmentos que lo declaren explícitamente con `export const instant = true`.
+- **Prevención / Regla para agentes:** Mantener `instantInsights.validationLevel: "manual-warning"` en `next.config.ts` al usar `ConvexAuthNextjsServerProvider` en `RootLayout` con Next.js `16.5.0` y `cacheComponents: true`.
+
 ---
 
 ## Alertas Preventivas Identificadas en Planeación (2026-12-05)
