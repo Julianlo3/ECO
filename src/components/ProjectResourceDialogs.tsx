@@ -1,13 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useMutation } from "convex/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { FileJson, Loader2, Upload } from "lucide-react";
-import { api } from "../../convex/_generated/api";
-import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,6 +23,12 @@ import {
   type ProjectResource,
 } from "@/components/eco-utils";
 import { cn } from "@/lib/utils";
+
+export interface ResourceInputPayload {
+  title: string;
+  url: string;
+  category?: string;
+}
 
 const resourceFormSchema = z.object({
   title: z
@@ -49,20 +52,22 @@ type ResourceFormValues = z.infer<typeof resourceFormSchema>;
 interface ResourceFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: Id<"projects">;
   resource?: ProjectResource | null;
+  descriptionText?: string;
+  onSave: (
+    payload: ResourceInputPayload,
+    existingResourceId?: string,
+  ) => Promise<void>;
 }
 
 export function ResourceFormDialog({
   open,
   onOpenChange,
-  projectId,
   resource,
+  descriptionText = "Guarda enlaces clave con validación segura http/https.",
+  onSave,
 }: ResourceFormDialogProps) {
-  const addResource = useMutation(api.projects.addResource);
-  const updateResource = useMutation(api.projects.updateResource);
   const [submitError, setSubmitError] = useState<string | null>(null);
-
   const isEditing = Boolean(resource);
 
   const form = useForm<ResourceFormValues>({
@@ -95,24 +100,14 @@ export function ResourceFormDialog({
     setSubmitError(null);
     try {
       const trimmedCategory = values.category?.trim() ?? "";
-
-      if (resource) {
-        await updateResource({
-          projectId,
-          resourceId: resource.id,
-          title: values.title,
-          url: values.url,
-          category: trimmedCategory ? trimmedCategory : null,
-        });
-      } else {
-        await addResource({
-          projectId,
+      await onSave(
+        {
           title: values.title,
           url: values.url,
           category: trimmedCategory || undefined,
-        });
-      }
-
+        },
+        resource?.id,
+      );
       handleOpenChange(false);
     } catch (err) {
       setSubmitError(extractErrorMessage(err));
@@ -126,10 +121,7 @@ export function ResourceFormDialog({
           <DialogTitle>
             {isEditing ? "Editar recurso" : "Agregar recurso importante"}
           </DialogTitle>
-          <DialogDescription>
-            Guarda enlaces clave del proyecto (repositorios, Figma, documentos o
-            entornos) con validación segura http/https.
-          </DialogDescription>
+          <DialogDescription>{descriptionText}</DialogDescription>
         </DialogHeader>
 
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -234,27 +226,28 @@ const importedResourceItemSchema = z.object({
 const importedResourcesArraySchema = z
   .array(importedResourceItemSchema)
   .min(1, "El JSON debe contener al menos un recurso.")
-  .max(50, "No se pueden importar más de 50 recursos por proyecto.");
+  .max(50, "No se pueden importar más de 50 recursos.");
 
-type ImportMode = "merge" | "replace";
+export type ResourceImportMode = "merge" | "replace";
 
 interface ImportResourcesDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  projectId: Id<"projects">;
+  onImport: (
+    mode: ResourceImportMode,
+    items: ResourceInputPayload[],
+  ) => Promise<{ count: number }>;
   onImported: (message: string) => void;
 }
 
 export function ImportResourcesDialog({
   open,
   onOpenChange,
-  projectId,
+  onImport,
   onImported,
 }: ImportResourcesDialogProps) {
-  const importResourcesJson = useMutation(api.projects.importResourcesJson);
-
   const [rawJson, setRawJson] = useState("");
-  const [mode, setMode] = useState<ImportMode>("merge");
+  const [mode, setMode] = useState<ResourceImportMode>("merge");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -305,19 +298,17 @@ export function ImportResourcesDialog({
       return;
     }
 
-    const normalizedItems = validation.data.map((item) => ({
-      title: item.title,
-      url: item.url,
-      ...(item.category ? { category: item.category } : {}),
-    }));
+    const normalizedItems: ResourceInputPayload[] = validation.data.map(
+      (item) => ({
+        title: item.title,
+        url: item.url,
+        ...(item.category ? { category: item.category } : {}),
+      }),
+    );
 
     setSubmitting(true);
     try {
-      const result = await importResourcesJson({
-        projectId,
-        mode,
-        items: normalizedItems,
-      });
+      const result = await onImport(mode, normalizedItems);
       handleOpenChange(false);
       onImported(
         mode === "replace"

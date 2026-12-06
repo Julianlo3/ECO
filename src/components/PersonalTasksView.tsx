@@ -19,6 +19,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { AccessGate } from "@/components/AccessGate";
 import { AppShell } from "@/components/AppShell";
 import { ConfirmDeleteDialog } from "@/components/ConfirmDeleteDialog";
+import { PersonalResourcesSection } from "@/components/PersonalResourcesSection";
 import {
   PersonalTaskFormDialog,
   type EditablePersonalTask,
@@ -123,6 +124,8 @@ function PersonalTasksContent() {
             Nueva tarea personal
           </Button>
         </div>
+
+        <PersonalResourcesSection />
 
         <div
           role="group"

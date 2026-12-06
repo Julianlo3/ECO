@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   Columns3,
   FolderKanban,
-  Link2,
   List,
   Loader2,
   Pencil,
@@ -55,7 +54,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
-type ViewMode = "list" | "kanban" | "resources";
+type ViewMode = "list" | "kanban";
 type ListStatusFilter = "all" | TaskStatus;
 
 interface ProjectTasksContentProps {
@@ -252,6 +251,12 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
             </div>
           </div>
 
+          <ProjectResourcesView
+            projectId={project._id}
+            projectName={project.name}
+            resources={projectResources}
+          />
+
           {actionError ? (
             <div
               role="alert"
@@ -264,18 +269,14 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
           <Tabs
             value={viewMode}
             onValueChange={(value) => {
-              if (
-                value === "list" ||
-                value === "kanban" ||
-                value === "resources"
-              ) {
+              if (value === "list" || value === "kanban") {
                 setViewMode(value);
               }
             }}
             className="space-y-4"
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <TabsList aria-label="Selector de vista de proyecto">
+              <TabsList aria-label="Selector de vista de tareas">
                 <TabsTrigger value="list">
                   <List className="h-4 w-4" />
                   Lista
@@ -283,10 +284,6 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
                 <TabsTrigger value="kanban">
                   <Columns3 className="h-4 w-4" />
                   Kanban
-                </TabsTrigger>
-                <TabsTrigger value="resources">
-                  <Link2 className="h-4 w-4" />
-                  Recursos ({projectResources.length})
                 </TabsTrigger>
               </TabsList>
 
@@ -376,14 +373,6 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
                   onCreateInStatus={(status) => handleOpenCreateTask(status)}
                 />
               )}
-            </TabsContent>
-
-            <TabsContent value="resources">
-              <ProjectResourcesView
-                projectId={project._id}
-                projectName={project.name}
-                resources={projectResources}
-              />
             </TabsContent>
           </Tabs>
 
