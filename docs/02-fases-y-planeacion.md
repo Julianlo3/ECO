@@ -1,6 +1,6 @@
 # 02 — Fases de Desarrollo y Planeación (HITL)
 
-> **Estado actual:** `Fase 2 implementada (2026-12-05) — Pendiente validación HITL en navegador antes de Fase 3`  
+> **Estado actual:** `Fases 3 y 4 implementadas; Fase 5 auditada en código y build (2026-12-05) — Pendiente prueba HITL en navegador y despliegue a producción`  
 > **Metodología:** Human-in-the-Loop (HITL) + Subagentes especializados  
 > **Última actualización:** 2026-12-05
 
@@ -36,42 +36,45 @@ Cada fase sigue el ciclo:
   - Creada la guía [05-guia-configuracion-externa.md](./05-guia-configuracion-externa.md), enlazado Convex Cloud (`npx convex dev`) con `.env.local` y configuradas las credenciales de Google OAuth + variables en Convex Dashboard.
 - **Criterio de salida (DoD):** App arranca en local conectada a Convex sin errores de build/tipos y `.env.local` excluido de Git.
 
-### Fase 2: Autenticación Google, Lista Blanca (`allowedUsers`) y Bootstrap Admin — `Implementada (2026-12-05) | Pendiente validación HITL en navegador`
+### Fase 2: Autenticación Google, Lista Blanca (`allowedUsers`) y Bootstrap Admin — `Completada (2026-12-05)`
 - **Objetivo:** Asegurar que solo correos autorizados accedan al sistema y habilitar el panel `/admin`.
-- **Implementado:**
+- **Completado:**
   - `convex/convex.config.ts` registrando componentes `auth` y `authGoogle` (`httpPrefix: "/oauth/google"`).
   - `convex/schema.ts` con tablas `users`, `allowedUsers`, `projects`, `projectMembers` (reservada para post-MVP) y `tasks` (`assignedTo` opcional e índices `by_project`, `by_assignee`, `by_project_and_status`).
   - `convex/auth.ts`, `convex/auth.config.ts` y `convex/users.ts` (`createUser` + `onSignIn` con bootstrap automático idempotente de `ADMIN_EMAIL`).
   - `convex/lib/permissions.ts` (`getAccessInfo`, `requireAllowedUser`, `requireAdmin`) y `convex/allowlist.ts` (`viewer`, `list`, `add`, `updateRole`, `remove` protegiendo contra auto-bloqueo del único admin).
-  - Integración SSR Next.js `16.5.0`: `src/lib/serverAuth.ts`, `src/lib/convexAuth.ts`, rutas `src/app/auth/{signin,refresh,signout}/route.ts`, `src/proxy.ts` y `src/app/layout.tsx` con `<Suspense>`.
+  - Integración SSR Next.js `16.5.0`: `src/lib/serverAuth.ts`, `src/lib/convexAuth.ts`, rutas `src/app/auth/{signin,refresh,signout}/route.ts`, `src/proxy.ts` y `src/app/layout.tsx` con `<Suspense>`. Ajuste en `next.config.ts` (`experimental.instantInsights.validationLevel: "manual-warning"`, resuelto `ERR-002`).
   - Pantallas UI: `src/app/login/page.tsx`, `src/components/AccessGate.tsx` (mensaje limpio *"Acceso no autorizado — solicita acceso al administrador"*), `src/app/admin/page.tsx` y `src/components/HomeShell.tsx` en `src/app/page.tsx`.
+  - Validación HITL en navegador local completada (`ADMIN_EMAIL` autenticado y `/admin` verificado).
 - **Criterio de salida (DoD):** Login con cuenta `ADMIN_EMAIL` exitoso en navegador, bloqueo comprobado con cuenta no autorizada y gestión de correos operativa en `/admin`.
 
-### Fase 3: Proyectos Compartidos y Dashboard Principal
+### Fase 3: Proyectos Compartidos y Dashboard Principal — `Implementada (2026-12-05) | Pendiente validación HITL en navegador`
 - **Objetivo:** Permitir crear, editar y eliminar proyectos colaborativos con acceso abierto para todos los usuarios en `allowedUsers`.
-- **Trabajo previsto:**
-  - Implementar `convex/projects.ts` (CRUD colaborativo protegido por `requireAllowedUser`, incluyendo eliminación manual en cascada de las `tasks` del proyecto).
-  - Construir `ConvexClientProvider.tsx`, layout responsive con navegación móvil colapsable y **selector de proyecto**.
-  - Construir `src/app/page.tsx` (Dashboard principal con proyectos compartidos y acceso rápido a **"Mis Tareas"**).
+- **Implementado:**
+  - `convex/projects.ts` (`list`, `get`, `create`, `update`, `remove` protegidos con `requireAllowedUser`, conteo acotado por índice `by_project` y eliminación en cascada de `tasks` y `projectMembers` en `projects.remove`).
+  - `convex/users.ts` (`listTeam` protegido con `requireAllowedUser` y `.take(100)`).
+  - `src/components/AppShell.tsx` (navegación responsive con logo ECO, selector de proyecto, enlace `/admin` condicional por rol `"admin"`, menú móvil colapsable y cierre de sesión).
+  - `src/components/DashboardView.tsx`, `src/components/ProjectFormDialog.tsx`, `src/components/DeleteProjectDialog.tsx` y `src/app/page.tsx` (proyectos compartidos con progreso `doneTasks / totalTasks`, CRUD con `zod` + `react-hook-form`, confirmación de borrado en cascada y sección **"Mis Tareas"** con cambio de estado en 1 clic).
 - **Criterio de salida (DoD):** Creación, edición y eliminación de proyectos reflejadas en tiempo real entre dos sesiones autorizadas sin recargar página.
 
-### Fase 4: Gestión de Tareas en Tiempo Real (Lista ↔ Kanban) y UX Responsive
+### Fase 4: Gestión de Tareas en Tiempo Real (Lista ↔ Kanban) y UX Responsive — `Implementada (2026-12-05) | Pendiente validación HITL en navegador`
 - **Objetivo:** Implementar el núcleo colaborativo de tareas con actualización instantánea por WebSocket, cambio de vista y uso cómodo en móvil y escritorio.
-- **Trabajo previsto:**
-  - Implementar `convex/tasks.ts` (CRUD colaborativo con `assignedTo` opcional, cambio rápido de estado en 1 clic, listado por proyecto, filtro por estado y consulta de "Mis Tareas").
-  - Construir `src/app/projects/[id]/page.tsx` y componentes reutilizables:
-    - **Selector de proyecto** para cambiar rápidamente entre proyectos.
-    - **Conmutador de vista Lista interactiva ↔ Tablero Kanban (3 columnas: `todo`, `in_progress`, `done`)**.
-    - Formularios validados con `zod` + `react-hook-form` + `shadcn/ui`.
-  - Afinar diseño responsive (acciones rápidas táctiles en móvil, tarjetas limpias en Kanban y lista compacta en escritorio).
+- **Implementado:**
+  - `convex/tasks.ts` (`listByProject`, `listMine`, `create`, `update`, `setStatus`, `remove` protegidos por `requireAllowedUser`, usando índices `by_project`, `by_project_and_status` y `by_assignee` con `.take(200)` y derivando `createdBy` del servidor).
+  - Primitivas `shadcn/ui` (`dialog`, `textarea`, `tabs`, `separator`) en `src/components/ui/*`.
+  - `src/app/projects/[id]/page.tsx` y `src/components/ProjectTasksView.tsx` con selector de proyecto en cabecera, conmutador **Lista ↔ Kanban (3 columnas)** y filtro rápido por estado en Lista.
+  - `src/components/TaskListView.tsx`, `src/components/TaskKanbanView.tsx`, `src/components/TaskStatusButtons.tsx`, `src/components/TaskFormDialog.tsx` y `src/components/DeleteTaskDialog.tsx` (cambio de estado en 1 clic en escritorio y móvil, `assignedTo` opcional con "Sin asignar", `dueDate` opcional y validación `zod` + `react-hook-form`).
 - **Criterio de salida (DoD):** Creación, asignación opcional, cambio de estado y eliminación de tareas sincronizados en tiempo real entre dos navegadores en ambas vistas (Lista y Kanban).
 
-### Fase 5: Verificación E2E, Auditoría de Seguridad/Cuotas y Despliegue ($0)
+### Fase 5: Verificación E2E, Auditoría de Seguridad/Cuotas y Despliegue ($0) — `Auditada en código y build (2026-12-05) | Pendiente prueba HITL y despliegue`
 - **Objetivo:** Validar seguridad, experiencia completa y desplegar en producción sobre Vercel Hobby + Convex Cloud.
-- **Trabajo previsto:**
-  - Pruebas de seguridad sobre queries/mutations (sin sesión, usuario fuera de `allowedUsers`, usuario `"member"` intentando acceder a mutaciones de `/admin`).
-  - Auditoría de índices en Convex (`withIndex`) para mantener el consumo dentro del Free Tier ($0/mes).
-  - Despliegue en Vercel conectado a GitHub, actualización de `SITE_URL` en producción y prueba smoke HITL con el usuario.
+- **Auditado y preparado:**
+  - Auditoría de autorización completada: todas las `query` y `mutation` de negocio en `convex/projects.ts`, `convex/tasks.ts`, `convex/users.ts` (`listTeam`) y `convex/allowlist.ts` pasan por `requireAllowedUser` o `requireAdmin` (con `allowlist.viewer` segura para UI), derivando `createdBy` / `user._id` en servidor.
+  - Auditoría de cuotas $0 e índices: uso exclusivo de `.withIndex(...)` + `.take(...)` acotados (sin `.collect()` sin límite), borrado en cascada en `projects.remove` y cero `router.refresh()` o `fetch()` manual para tareas en `src/`.
+  - Verificación técnica en verde: `npx tsc --noEmit`, `npm run lint` (0 errores) y `npm run build` (`/, /login, /admin, /projects/[id], /auth/*` compilando limpio).
+  - Creada la guía paso a paso de despliegue a costo $0: [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md).
+- **Trabajo pendiente (HITL):**
+  - Ejecutar despliegue en Convex Cloud (`Production`) + Vercel Hobby + Google Cloud Console siguiendo [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md) y completar la prueba smoke HITL en producción.
 - **Criterio de salida (DoD):** Aplicación operativa en producción a $0/mes, checklist de pruebas pasado y documentación finalizada en `docs/`.
 
 ---
