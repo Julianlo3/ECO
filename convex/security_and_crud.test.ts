@@ -580,4 +580,164 @@ describe("ECO Convex security, allowlist and CRUD", () => {
     );
     expect(remainingHelperLinks).toHaveLength(0);
   });
+
+  it("supports private personalTasks CRUD, strict owner isolation (even from admin) and resilient links", async () => {
+    const { asUser: asAdmin } = await createAuthenticatedUser(t, {
+      name: "Admin",
+      email: "admin@example.com",
+      role: "admin",
+    });
+    const { userId: memberId, asUser: asMember } =
+      await createAuthenticatedUser(t, {
+        name: "Member",
+        email: "member@example.com",
+        role: "member",
+      });
+    const { asUser: asOutsider } = await createAuthenticatedUser(t, {
+      name: "Outsider",
+      email: "outsider@example.com",
+    });
+
+    await expectConvexError(
+      t.query(api.personalTasks.list, {}),
+      "UNAUTHENTICATED",
+    );
+    await expectConvexError(
+      asOutsider.mutation(api.personalTasks.create, {
+        title: "No permitido",
+        priority: "low",
+      }),
+      "UNAUTHORIZED",
+    );
+
+    const projectId = await asAdmin.mutation(api.projects.create, {
+      name: "Proyecto Compartido",
+    });
+    const sharedTaskId = await asAdmin.mutation(api.tasks.create, {
+      projectId,
+      title: "Tarea compartida ref",
+      priority: "medium",
+    });
+
+    // 1. Free personal task
+    const freePersonalId = await asMember.mutation(api.personalTasks.create, {
+      title: "Nota personal libre",
+      description: "Solo mia",
+      priority: "low",
+      dueDate: 1796515200000,
+    });
+
+    // 2. Project-linked personal task
+    const projectLinkedId = await asMember.mutation(
+      api.personalTasks.create,
+      {
+        title: "Revisar proyecto",
+        priority: "medium",
+        linkedProjectId: projectId,
+      },
+    );
+
+    // 3. Task-linked personal task (auto-resolves linkedProjectId)
+    const taskLinkedId = await asMember.mutation(api.personalTasks.create, {
+      title: "Preparar avance",
+      priority: "high",
+      status: "in_progress",
+      linkedTaskId: sharedTaskId,
+    });
+
+    const memberAll = await asMember.query(api.personalTasks.list, {});
+    expect(memberAll).toHaveLength(3);
+    expect(memberAll.every((task) => task.ownerId === memberId)).toBe(true);
+
+    const memberInProgress = await asMember.query(api.personalTasks.list, {
+      status: "in_progress",
+    });
+    expect(memberInProgress).toHaveLength(1);
+    expect(memberInProgress[0]).toMatchObject({
+      _id: taskLinkedId,
+      linkedProject: { _id: projectId, name: "Proyecto Compartido" },
+      linkedTask: {
+        _id: sharedTaskId,
+        projectId,
+        title: "Tarea compartida ref",
+        status: "todo",
+      },
+    });
+
+    // Strict privacy: even an admin cannot list or mutate member's personal tasks
+    expect(await asAdmin.query(api.personalTasks.list, {})).toEqual([]);
+    await expectConvexError(
+      asAdmin.mutation(api.personalTasks.update, {
+        id: freePersonalId,
+        title: "Intento admin",
+      }),
+      "FORBIDDEN",
+    );
+    await expectConvexError(
+      asAdmin.mutation(api.personalTasks.setStatus, {
+        id: freePersonalId,
+        status: "done",
+      }),
+      "FORBIDDEN",
+    );
+    await expectConvexError(
+      asAdmin.mutation(api.personalTasks.remove, { id: freePersonalId }),
+      "FORBIDDEN",
+    );
+
+    // Quick setStatus & update clearing optional fields and cascading linkedProjectId=null -> linkedTaskId=undefined
+    await asMember.mutation(api.personalTasks.setStatus, {
+      id: freePersonalId,
+      status: "done",
+    });
+    await asMember.mutation(api.personalTasks.update, {
+      id: freePersonalId,
+      description: null,
+      dueDate: null,
+    });
+    await asMember.mutation(api.personalTasks.update, {
+      id: projectLinkedId,
+      linkedProjectId: null,
+    });
+
+    const afterUpdates = await asMember.query(api.personalTasks.list, {});
+    const updatedFree = afterUpdates.find((x) => x._id === freePersonalId);
+    expect(updatedFree?.status).toBe("done");
+    expect(updatedFree?.description).toBeUndefined();
+    expect(updatedFree?.dueDate).toBeUndefined();
+
+    const updatedProjLinked = afterUpdates.find(
+      (x) => x._id === projectLinkedId,
+    );
+    expect(updatedProjLinked?.linkedProject).toBeNull();
+    expect(updatedProjLinked?.linkedProjectId).toBeUndefined();
+
+    // Deleting the linked shared task/project leaves the personal task intact with null hydration
+    await asAdmin.mutation(api.tasks.remove, { id: sharedTaskId });
+    const afterTaskDelete = await asMember.query(api.personalTasks.list, {});
+    const resilientAfterTaskDelete = afterTaskDelete.find(
+      (x) => x._id === taskLinkedId,
+    );
+    expect(resilientAfterTaskDelete).toBeDefined();
+    expect(resilientAfterTaskDelete?.linkedTask).toBeNull();
+    expect(resilientAfterTaskDelete?.linkedProject).toMatchObject({
+      _id: projectId,
+      name: "Proyecto Compartido",
+    });
+
+    await asAdmin.mutation(api.projects.remove, { id: projectId });
+    const afterProjectDelete = await asMember.query(
+      api.personalTasks.list,
+      {},
+    );
+    const resilientAfterProjectDelete = afterProjectDelete.find(
+      (x) => x._id === taskLinkedId,
+    );
+    expect(resilientAfterProjectDelete).toBeDefined();
+    expect(resilientAfterProjectDelete?.linkedProject).toBeNull();
+    expect(resilientAfterProjectDelete?.linkedTask).toBeNull();
+
+    await asMember.mutation(api.personalTasks.remove, { id: freePersonalId });
+    expect(await asMember.query(api.personalTasks.list, {})).toHaveLength(2);
+  });
 });

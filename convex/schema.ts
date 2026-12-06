@@ -60,4 +60,26 @@ export default defineSchema({
   })
     .index("by_task", ["taskId"])
     .index("by_user", ["userId"]),
+
+  personalTasks: defineTable({
+    ownerId: v.id("users"),
+    title: v.string(),
+    description: v.optional(v.string()),
+    status: v.union(
+      v.literal("todo"),
+      v.literal("in_progress"),
+      v.literal("done"),
+    ),
+    priority: v.union(
+      v.literal("low"),
+      v.literal("medium"),
+      v.literal("high"),
+    ),
+    dueDate: v.optional(v.number()),
+    linkedProjectId: v.optional(v.id("projects")),
+    linkedTaskId: v.optional(v.id("tasks")),
+    updatedAt: v.number(),
+  })
+    .index("by_owner", ["ownerId"])
+    .index("by_owner_and_status", ["ownerId", "status"]),
 });
