@@ -16,6 +16,7 @@ Centro de documentación viva y fuente de verdad para **ECO**, aplicación web d
 | [04-fallos-y-aprendizajes.md](./04-fallos-y-aprendizajes.md) | Bitácora de errores encontrados, causa raíz, solución aplicada, reglas preventivas y alertas de planeación. | Activo |
 | [05-guia-configuracion-externa.md](./05-guia-configuracion-externa.md) | Guía paso a paso ($0/mes) para inicializar Convex Cloud (Development), Google OAuth 2.0 y variables de entorno locales. | Completada (Fase 1) |
 | [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md) | Guía paso a paso ($0/mes) para desplegar ECO en Convex Cloud (Production), Vercel Hobby y Google OAuth de producción. | Completada (Fase 5 — `v0.0.1`) |
+| [07-fases-v0.0.2.md](./07-fases-v0.0.2.md) | Planeación, análisis técnico y criterios de salida (DoD) para las Fases 2.1–2.4 de ECO `v0.0.2`. | Activo (`v0.0.2` en ejecución autónoma) |
 
 ---
 
