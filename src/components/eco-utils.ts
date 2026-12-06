@@ -19,6 +19,14 @@ export interface ProjectSummary {
   createdAt: number;
   totalTasks: number;
   doneTasks: number;
+  resourceCount?: number;
+}
+
+export interface ProjectResource {
+  id: string;
+  title: string;
+  url: string;
+  category?: string;
 }
 
 export interface TaskItem {
@@ -167,4 +175,28 @@ export function isDueDateOverdue(
   const now = new Date();
   const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   return toDateInputValue(dueDate) < todayKey;
+}
+
+export function isValidHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return false;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function slugifyFilename(name: string): string {
+  const slug = name
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "proyecto";
 }

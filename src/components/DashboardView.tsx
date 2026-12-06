@@ -8,6 +8,7 @@ import {
   Calendar,
   CheckSquare,
   FolderKanban,
+  Link2,
   Loader2,
   Lock,
   Pencil,
@@ -211,6 +212,17 @@ function DashboardContent() {
                             style={{ width: `${progress}%` }}
                           />
                         </div>
+                        {project.resourceCount > 0 ? (
+                          <div className="flex items-center gap-1 pt-0.5 text-xs text-muted-foreground">
+                            <Link2 className="h-3 w-3" />
+                            <span>
+                              {project.resourceCount}{" "}
+                              {project.resourceCount === 1
+                                ? "recurso"
+                                : "recursos"}
+                            </span>
+                          </div>
+                        ) : null}
                       </CardContent>
                     </Link>
 

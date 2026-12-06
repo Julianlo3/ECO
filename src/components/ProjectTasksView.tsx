@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   Columns3,
   FolderKanban,
+  Link2,
   List,
   Loader2,
   Pencil,
@@ -24,6 +25,7 @@ import {
   type DeletableTask,
 } from "@/components/DeleteTaskDialog";
 import { ProjectFormDialog } from "@/components/ProjectFormDialog";
+import { ProjectResourcesView } from "@/components/ProjectResourcesView";
 import { TaskFormDialog } from "@/components/TaskFormDialog";
 import { TaskKanbanView } from "@/components/TaskKanbanView";
 import { TaskListView } from "@/components/TaskListView";
@@ -53,7 +55,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
-type ViewMode = "list" | "kanban";
+type ViewMode = "list" | "kanban" | "resources";
 type ListStatusFilter = "all" | TaskStatus;
 
 interface ProjectTasksContentProps {
@@ -130,6 +132,7 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
   const resolvedTasks = tasks ?? [];
   const totalTasks = resolvedTasks.length;
   const doneTasks = resolvedTasks.filter((t) => t.status === "done").length;
+  const projectResources = project?.resources ?? [];
   const filteredListTasks =
     listFilter === "all"
       ? resolvedTasks
@@ -261,14 +264,18 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
           <Tabs
             value={viewMode}
             onValueChange={(value) => {
-              if (value === "list" || value === "kanban") {
+              if (
+                value === "list" ||
+                value === "kanban" ||
+                value === "resources"
+              ) {
                 setViewMode(value);
               }
             }}
             className="space-y-4"
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <TabsList aria-label="Selector de vista de tareas">
+              <TabsList aria-label="Selector de vista de proyecto">
                 <TabsTrigger value="list">
                   <List className="h-4 w-4" />
                   Lista
@@ -276,6 +283,10 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
                 <TabsTrigger value="kanban">
                   <Columns3 className="h-4 w-4" />
                   Kanban
+                </TabsTrigger>
+                <TabsTrigger value="resources">
+                  <Link2 className="h-4 w-4" />
+                  Recursos ({projectResources.length})
                 </TabsTrigger>
               </TabsList>
 
@@ -323,44 +334,57 @@ function ProjectTasksContent({ projectId }: ProjectTasksContentProps) {
               ) : null}
             </div>
 
-            {tasks === undefined ? (
-              <div className="flex items-center gap-2 rounded-xl border bg-card p-6 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Cargando tareas del proyecto...</span>
-              </div>
-            ) : (
-              <>
-                <TabsContent value="list">
-                  <TaskListView
-                    tasks={filteredListTasks}
-                    busyTaskId={busyTaskId}
-                    onStatusChange={(taskId, nextStatus) =>
-                      void handleStatusChange(taskId, nextStatus)
-                    }
-                    onEditTask={handleOpenEditTask}
-                    onDeleteTask={(task) =>
-                      setDeletingTask({ _id: task._id, title: task.title })
-                    }
-                    onCreateTask={() => handleOpenCreateTask("todo")}
-                  />
-                </TabsContent>
+            <TabsContent value="list">
+              {tasks === undefined ? (
+                <div className="flex items-center gap-2 rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Cargando tareas del proyecto...</span>
+                </div>
+              ) : (
+                <TaskListView
+                  tasks={filteredListTasks}
+                  busyTaskId={busyTaskId}
+                  onStatusChange={(taskId, nextStatus) =>
+                    void handleStatusChange(taskId, nextStatus)
+                  }
+                  onEditTask={handleOpenEditTask}
+                  onDeleteTask={(task) =>
+                    setDeletingTask({ _id: task._id, title: task.title })
+                  }
+                  onCreateTask={() => handleOpenCreateTask("todo")}
+                />
+              )}
+            </TabsContent>
 
-                <TabsContent value="kanban">
-                  <TaskKanbanView
-                    tasks={resolvedTasks}
-                    busyTaskId={busyTaskId}
-                    onStatusChange={(taskId, nextStatus) =>
-                      void handleStatusChange(taskId, nextStatus)
-                    }
-                    onEditTask={handleOpenEditTask}
-                    onDeleteTask={(task) =>
-                      setDeletingTask({ _id: task._id, title: task.title })
-                    }
-                    onCreateInStatus={(status) => handleOpenCreateTask(status)}
-                  />
-                </TabsContent>
-              </>
-            )}
+            <TabsContent value="kanban">
+              {tasks === undefined ? (
+                <div className="flex items-center gap-2 rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>Cargando tareas del proyecto...</span>
+                </div>
+              ) : (
+                <TaskKanbanView
+                  tasks={resolvedTasks}
+                  busyTaskId={busyTaskId}
+                  onStatusChange={(taskId, nextStatus) =>
+                    void handleStatusChange(taskId, nextStatus)
+                  }
+                  onEditTask={handleOpenEditTask}
+                  onDeleteTask={(task) =>
+                    setDeletingTask({ _id: task._id, title: task.title })
+                  }
+                  onCreateInStatus={(status) => handleOpenCreateTask(status)}
+                />
+              )}
+            </TabsContent>
+
+            <TabsContent value="resources">
+              <ProjectResourcesView
+                projectId={project._id}
+                projectName={project.name}
+                resources={projectResources}
+              />
+            </TabsContent>
           </Tabs>
 
           <TaskFormDialog
