@@ -17,6 +17,7 @@ Centro de documentación viva y fuente de verdad para **ECO**, aplicación web d
 | [05-guia-configuracion-externa.md](./05-guia-configuracion-externa.md) | Guía paso a paso ($0/mes) para inicializar Convex Cloud (Development), Google OAuth 2.0 y variables de entorno locales. | Completada (Fase 1) |
 | [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md) | Guía paso a paso ($0/mes) para desplegar ECO en Convex Cloud (Production), Vercel Hobby y Google OAuth de producción. | Completada (Fase 5 — `v0.0.1`) |
 | [07-fases-v0.0.2.md](./07-fases-v0.0.2.md) | Planeación, análisis técnico y criterios de salida (DoD) para las Fases 2.1–2.4 de ECO `v0.0.2`. | Completado (`v0.0.2` — Fases 2.1 a 2.4 cerradas) |
+| [08-fases-v0.0.3.md](./08-fases-v0.0.3.md) | Planeación, análisis técnico y criterios de salida (DoD) para las Fases 3.1–3.4 de ECO `v0.0.3`. | Activo (`v0.0.3` en ejecución autónoma) |
 
 ---
 
