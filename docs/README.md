@@ -1,6 +1,6 @@
-# Documentación de ECO (`v0.0.1`)
+# Documentación de ECO (`v0.0.2`)
 
-> **Versión actual:** `v0.0.1` — MVP desplegado en producción ($0 USD/mes) el `2026-12-05`.
+> **Versión actual:** `v0.0.2` — Completada y verificada en local (`2026-12-05`), lista para despliegue posterior ($0 USD/mes).
 
 Centro de documentación viva y fuente de verdad para **ECO**, aplicación web de gestión de tareas colaborativa en tiempo real construida con **presupuesto $0 USD/mes** bajo una metodología **Human-in-the-Loop (HITL)** apoyada por agentes y subagentes de IA.
 
@@ -12,11 +12,11 @@ Centro de documentación viva y fuente de verdad para **ECO**, aplicación web d
 | :--- | :--- | :--- |
 | [01-contexto-y-stack.md](./01-contexto-y-stack.md) | Contexto del producto, evolución de diseño, stack tecnológico a costo $0, esquema de datos, arquitectura realtime, seguridad, riesgos técnicos y decisiones HITL pendientes. | Activo |
 | [02-fases-y-planeacion.md](./02-fases-y-planeacion.md) | Hoja de ruta por fases, compuertas de aprobación humana, roles de subagentes y criterios de salida (Definition of Done). | Completado (`v0.0.1` — Fases 0 a 5 cerradas) |
-| [03-bitacora-progreso.md](./03-bitacora-progreso.md) | Registro cronológico resumido con fechas de avances, entregables, decisiones tomadas y siguiente paso. | Activo (`v0.0.1`) |
+| [03-bitacora-progreso.md](./03-bitacora-progreso.md) | Registro cronológico resumido con fechas de avances, entregables, decisiones tomadas y siguiente paso. | Activo (`v0.0.2`) |
 | [04-fallos-y-aprendizajes.md](./04-fallos-y-aprendizajes.md) | Bitácora de errores encontrados, causa raíz, solución aplicada, reglas preventivas y alertas de planeación. | Activo |
 | [05-guia-configuracion-externa.md](./05-guia-configuracion-externa.md) | Guía paso a paso ($0/mes) para inicializar Convex Cloud (Development), Google OAuth 2.0 y variables de entorno locales. | Completada (Fase 1) |
 | [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md) | Guía paso a paso ($0/mes) para desplegar ECO en Convex Cloud (Production), Vercel Hobby y Google OAuth de producción. | Completada (Fase 5 — `v0.0.1`) |
-| [07-fases-v0.0.2.md](./07-fases-v0.0.2.md) | Planeación, análisis técnico y criterios de salida (DoD) para las Fases 2.1–2.4 de ECO `v0.0.2`. | Activo (`v0.0.2` en ejecución autónoma) |
+| [07-fases-v0.0.2.md](./07-fases-v0.0.2.md) | Planeación, análisis técnico y criterios de salida (DoD) para las Fases 2.1–2.4 de ECO `v0.0.2`. | Completado (`v0.0.2` — Fases 2.1 a 2.4 cerradas) |
 
 ---
 

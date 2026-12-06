@@ -1,7 +1,7 @@
 # 07 — Planeación y Arquitectura de Fases: ECO `v0.0.2`
 
 > **Versión objetivo:** `v0.0.2` (sobre la base `v0.0.1` en producción)  
-> **Estado:** `En ejecución autónoma (sin compuertas HITL intermedias)`  
+> **Estado:** `Completada (2026-12-05) — Verificada en local y lista para despliegue posterior`  
 > **Restricción presupuestaria:** $0 USD/mes (Convex Free Tier + Vercel Hobby)  
 > **Última actualización:** 2026-12-05
 
@@ -87,15 +87,20 @@
   - Enlace privado opcional hacia proyecto/tarea funciona sin exponer la tarea personal en vistas compartidas.
   - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 
-### Fase 2.3: Tabla de Recursos Importantes por Proyecto (JSON Ligero)
-- **Alcance:** `convex/schema.ts` (`projects.resources`), mutaciones/validaciones en `convex/projects.ts` (límite 50 ítems, validación `http://`/`https://`, soporte importación/CRUD de recursos), pruebas de validación anti-XSS (`javascript:` rechazado) y límite en `convex/security_and_crud.test.ts`, y tabla interactiva en `/projects/[id]` con **Exportar `.json`** / **Importar `.json`**.
+### Fase 2.3: Tabla de Recursos Importantes por Proyecto (JSON Ligero) — `Completada (2026-12-05)`
+- **Alcance:** `convex/schema.ts` (`projects.resources`), mutaciones/validaciones en `convex/projects.ts` (límite 50 ítems, validación `http://`/`https://`, soporte importación/CRUD de recursos), pruebas de validación anti-XSS (`javascript:` rechazado) y límite en `convex/security_and_crud.test.ts`, y tabla interactiva en `/projects/[id]` (`ProjectResourcesView` + `ProjectResourceDialogs`) con **Exportar `.json`** / **Importar `.json`**.
+- **Implementado y verificado:** Commits `300f336` (backend) y `1450c5d` (frontend); `npm test` (9/9), `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 - **Criterio de salida (DoD):**
   - CRUD de recursos y flujo Exportar/Importar `.json` operativos en tiempo real dentro de cada proyecto.
   - URLs no `http/https` y listas > 50 ítems rechazadas en backend y frontend.
   - `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` en verde.
 
-### Fase 2.4: Auditoría Final, Documentación y Versión `v0.0.2`
-- **Alcance:** Auditoría integral de seguridad, índices/cuotas $0 y calidad de código; ejecución completa de `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` (incluyendo ruta `/personal`); actualización de `package.json` a `"0.0.2"` y actualización de `docs/README.md`, `docs/03-bitacora-progreso.md`, `docs/04-fallos-y-aprendizajes.md` (si hubo incidentes) y `docs/07-fases-v0.0.2.md`.
+### Fase 2.4: Auditoría Final, Documentación y Versión `v0.0.2` — `Completada (2026-12-05)`
+- **Alcance:** Auditoría integral de seguridad, índices/cuotas $0 y calidad de código; ejecución completa de `npm test`, `npx tsc --noEmit`, `npm run lint` y `npm run build` (incluyendo ruta `/personal`); actualización de `package.json` a `"0.0.2"` y actualización de `README.md`, `docs/README.md`, `docs/03-bitacora-progreso.md` y `docs/07-fases-v0.0.2.md`.
+- **Verificado:**
+  - Auditoría de seguridad: `requireAllowedUser` en todas las funciones de negocio (`projects.ts`, `tasks.ts`, `personalTasks.ts`), `ownerId === user._id` (`FORBIDDEN`) en `personalTasks`, validación estricta `http:`/`https:` y `target="_blank" rel="noopener noreferrer"` en enlaces externos de recursos.
+  - Batería completa en verde: `npm test` (`9/9` en `convex/security_and_crud.test.ts`), `npx tsc --noEmit` (0), `npm run lint` (0 errores, 4 warnings en `convex/_generated/*`) y `npm run build` (rutas `/`, `/admin`, `/login`, `/personal`, `/projects/[id]`, `/auth/*`).
+  - Commits de ciclo `v0.0.2`: `11cab48` (plan), `fd03a65` + `fe91ed4` + `c958a02` (Fase 2.1), `0f6c065` + `b18bee4` + `e585349` (Fase 2.2), `300f336` + `1450c5d` (Fase 2.3) y cierre `v0.0.2`.
 - **Criterio de salida (DoD):**
   - Todas las pruebas y checks de compilación en verde sin errores.
   - Commits atómicos cerrados en `main` con versión `0.0.2` lista para despliegue manual posterior (sin `git push` ni `npx convex deploy` a producción).
