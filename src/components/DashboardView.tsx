@@ -19,6 +19,8 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { AccessGate } from "@/components/AccessGate";
 import { AppShell } from "@/components/AppShell";
+import { DashboardPersonalSection } from "@/components/DashboardPersonalSection";
+import { DashboardPlanCard } from "@/components/DashboardPlanCard";
 import {
   DeleteProjectDialog,
   type DeletableProject,
@@ -28,9 +30,14 @@ import {
   type EditableProject,
 } from "@/components/ProjectFormDialog";
 import {
+  TaskRescheduleButton,
+  TaskScheduleBadge,
+} from "@/components/TaskScheduleControls";
+import {
   TaskStatusCycleButton,
   TaskStatusPills,
 } from "@/components/TaskStatusButtons";
+import { WorkScheduleCard } from "@/components/WorkScheduleCard";
 import {
   extractErrorMessage,
   formatDueDate,
@@ -57,6 +64,7 @@ function DashboardContent() {
   const projects = useQuery(api.projects.list);
   const myTasks = useQuery(api.tasks.listMine);
   const setTaskStatus = useMutation(api.tasks.setStatus);
+  const setTaskScheduledDate = useMutation(api.tasks.setScheduledDate);
 
   const [projectDialogOpen, setProjectDialogOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<EditableProject | null>(
@@ -94,29 +102,39 @@ function DashboardContent() {
     }
   }
 
+  async function handleRescheduleTask(
+    taskId: Id<"tasks">,
+    scheduledDate: string,
+  ) {
+    setActionError(null);
+    setUpdatingTaskId(taskId);
+    try {
+      await setTaskScheduledDate({ id: taskId, scheduledDate });
+    } catch (err) {
+      setActionError(extractErrorMessage(err));
+    } finally {
+      setUpdatingTaskId(null);
+    }
+  }
+
   const pendingMyTasksCount =
     myTasks?.filter((task) => task.status !== "done").length ?? 0;
 
   return (
     <AppShell>
       <div className="space-y-8">
-        <section aria-labelledby="projects-heading" className="space-y-4">
+        <section aria-labelledby="dashboard-overview-heading" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <div className="flex items-center gap-2">
-                <h1
-                  id="projects-heading"
-                  className="text-xl font-semibold tracking-tight sm:text-2xl"
-                >
-                  Proyectos compartidos
-                </h1>
-                {projects !== undefined ? (
-                  <Badge variant="secondary">{projects.length}</Badge>
-                ) : null}
-              </div>
+              <h1
+                id="dashboard-overview-heading"
+                className="text-xl font-semibold tracking-tight sm:text-2xl"
+              >
+                Dashboard ECO
+              </h1>
               <p className="text-sm text-muted-foreground">
-                Espacio colaborativo en tiempo real para todo el equipo
-                autorizado.
+                Tu plan semanal, horario del equipo, proyectos compartidos y
+                espacio privado en un solo lugar.
               </p>
             </div>
 
@@ -141,6 +159,69 @@ function DashboardContent() {
             </div>
           </div>
 
+          {actionError ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            >
+              {actionError}
+            </div>
+          ) : null}
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <DashboardPlanCard
+                tasks={myTasks}
+                busyTaskId={updatingTaskId}
+                onStatusChange={(taskId, nextStatus) =>
+                  void handleChangeTaskStatus(taskId, nextStatus)
+                }
+                onReschedule={(taskId, scheduledDate) =>
+                  void handleRescheduleTask(taskId, scheduledDate)
+                }
+              />
+            </div>
+
+            <div className="lg:col-span-5">
+              <WorkScheduleCard />
+            </div>
+          </div>
+        </section>
+
+        <Separator />
+
+        <section aria-labelledby="projects-heading" className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <FolderKanban className="h-5 w-5 text-primary" />
+                <h2
+                  id="projects-heading"
+                  className="text-lg font-semibold tracking-tight sm:text-xl"
+                >
+                  Proyectos compartidos
+                </h2>
+                {projects !== undefined ? (
+                  <Badge variant="secondary">{projects.length}</Badge>
+                ) : null}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Espacio colaborativo en tiempo real para todo el equipo
+                autorizado.
+              </p>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleOpenCreateProject}
+              className="w-full sm:w-auto"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo proyecto
+            </Button>
+          </div>
+
           {projects === undefined ? (
             <div className="flex items-center gap-2 rounded-xl border bg-card p-6 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -155,7 +236,7 @@ function DashboardContent() {
                 </CardTitle>
                 <CardDescription>
                   Crea el primer proyecto compartido para empezar a organizar
-                  tareas en Lista o tablero Kanban.
+                  tareas en Lista, tablero Kanban o Semana.
                 </CardDescription>
               </CardHeader>
               <CardFooter>
@@ -277,8 +358,6 @@ function DashboardContent() {
           )}
         </section>
 
-        <Separator />
-
         <section aria-labelledby="my-tasks-heading" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -288,7 +367,7 @@ function DashboardContent() {
                   id="my-tasks-heading"
                   className="text-lg font-semibold tracking-tight sm:text-xl"
                 >
-                  Mis Tareas
+                  Mis Tareas compartidas
                 </h2>
                 {myTasks !== undefined ? (
                   <Badge variant="secondary">
@@ -298,19 +377,10 @@ function DashboardContent() {
               </div>
               <p className="text-sm text-muted-foreground">
                 Tareas donde participas como responsable o ayudante en todos los
-                proyectos, con cambio de estado en 1 clic.
+                proyectos, con cambio de estado y reprogramación en 1 clic.
               </p>
             </div>
           </div>
-
-          {actionError ? (
-            <div
-              role="alert"
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {actionError}
-            </div>
-          ) : null}
 
           <Card>
             <CardContent className="p-0">
@@ -333,7 +403,7 @@ function DashboardContent() {
                     return (
                       <div
                         key={task._id}
-                        className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between"
                       >
                         <div className="flex min-w-0 items-start gap-3">
                           <TaskStatusCycleButton
@@ -389,6 +459,11 @@ function DashboardContent() {
                                 {TASK_PRIORITY_LABELS[task.priority]}
                               </Badge>
 
+                              <TaskScheduleBadge
+                                scheduledDate={task.scheduledDate}
+                                status={task.status}
+                              />
+
                               {task.dueDate !== undefined ? (
                                 <span
                                   className={cn(
@@ -412,12 +487,21 @@ function DashboardContent() {
                           </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 pl-9 sm:justify-end sm:pl-0">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pl-9 lg:justify-end lg:pl-0">
                           <TaskStatusPills
                             status={task.status}
                             disabled={isBusy}
                             onSelectStatus={(nextStatus) =>
                               void handleChangeTaskStatus(task._id, nextStatus)
+                            }
+                          />
+
+                          <TaskRescheduleButton
+                            scheduledDate={task.scheduledDate}
+                            status={task.status}
+                            disabled={isBusy}
+                            onReschedule={(nextIso) =>
+                              void handleRescheduleTask(task._id, nextIso)
                             }
                           />
 
@@ -440,6 +524,10 @@ function DashboardContent() {
             </CardContent>
           </Card>
         </section>
+
+        <Separator />
+
+        <DashboardPersonalSection />
       </div>
 
       <ProjectFormDialog
