@@ -46,10 +46,18 @@ export default defineSchema({
     ),
     createdBy: v.id("users"),
     assignedTo: v.optional(v.id("users")),
+    helperIds: v.optional(v.array(v.id("users"))),
     dueDate: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_project", ["projectId"])
     .index("by_assignee", ["assignedTo"])
     .index("by_project_and_status", ["projectId", "status"]),
+
+  taskHelpers: defineTable({
+    taskId: v.id("tasks"),
+    userId: v.id("users"),
+  })
+    .index("by_task", ["taskId"])
+    .index("by_user", ["userId"]),
 });

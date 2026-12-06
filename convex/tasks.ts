@@ -1,7 +1,14 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { requireAllowedUser } from "./lib/permissions";
+
+const MAX_HELPERS_PER_TASK = 20;
 
 const taskStatusValidator = v.union(
   v.literal("todo"),
@@ -18,6 +25,72 @@ const taskPriorityValidator = v.union(
 function normalizeDescription(description: string | undefined): string | undefined {
   const trimmed = description?.trim();
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+function deduplicateHelpers(
+  rawHelperIds: Id<"users">[],
+  assignedTo: Id<"users"> | undefined,
+): Id<"users">[] {
+  const seen = new Set<Id<"users">>();
+  const result: Id<"users">[] = [];
+  for (const id of rawHelperIds) {
+    if (id === assignedTo || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    result.push(id);
+  }
+  if (result.length > MAX_HELPERS_PER_TASK) {
+    throw new ConvexError(
+      `Una tarea puede tener como máximo ${MAX_HELPERS_PER_TASK} ayudantes.`,
+    );
+  }
+  return result;
+}
+
+async function resolveHelperIds(
+  ctx: MutationCtx,
+  rawHelperIds: Id<"users">[],
+  assignedTo: Id<"users"> | undefined,
+): Promise<Id<"users">[]> {
+  const helpers = deduplicateHelpers(rawHelperIds, assignedTo);
+  const docs = await Promise.all(
+    helpers.map((helperId) => ctx.db.get("users", helperId)),
+  );
+  for (const doc of docs) {
+    if (!doc) {
+      throw new ConvexError("Uno de los ayudantes seleccionados no existe.");
+    }
+  }
+  return helpers;
+}
+
+async function syncTaskHelpers(
+  ctx: MutationCtx,
+  taskId: Id<"tasks">,
+  helperIds: Id<"users">[],
+): Promise<void> {
+  const desired = new Set(helperIds);
+  const present = new Set<Id<"users">>();
+
+  for await (const row of ctx.db
+    .query("taskHelpers")
+    .withIndex("by_task", (q) => q.eq("taskId", taskId))) {
+    if (!desired.has(row.userId) || present.has(row.userId)) {
+      await ctx.db.delete("taskHelpers", row._id);
+    } else {
+      present.add(row.userId);
+    }
+  }
+
+  for (const helperId of helperIds) {
+    if (!present.has(helperId)) {
+      await ctx.db.insert("taskHelpers", {
+        taskId,
+        userId: helperId,
+      });
+    }
+  }
 }
 
 async function getCachedUser(
@@ -51,10 +124,23 @@ async function hydrateTaskActors(
   userCache: Map<Id<"users">, Doc<"users"> | null>,
   task: Doc<"tasks">,
 ) {
-  const [assigneeDoc, creatorDoc] = await Promise.all([
+  const helperIds = task.helperIds ?? [];
+  const [assigneeDoc, creatorDoc, helperDocs] = await Promise.all([
     task.assignedTo ? getCachedUser(ctx, userCache, task.assignedTo) : null,
     getCachedUser(ctx, userCache, task.createdBy),
+    Promise.all(
+      helperIds.map((helperId) => getCachedUser(ctx, userCache, helperId)),
+    ),
   ]);
+
+  const helpers = helperDocs
+    .filter((doc): doc is Doc<"users"> => doc !== null)
+    .map((doc) => ({
+      _id: doc._id,
+      name: doc.name ?? null,
+      email: doc.email ?? null,
+      image: doc.image ?? null,
+    }));
 
   return {
     assignee: assigneeDoc
@@ -65,6 +151,7 @@ async function hydrateTaskActors(
           image: assigneeDoc.image ?? null,
         }
       : null,
+    helpers,
     creator: creatorDoc
       ? {
           _id: creatorDoc._id,
@@ -117,17 +204,48 @@ export const listMine = query({
   handler: async (ctx) => {
     const { user } = await requireAllowedUser(ctx);
 
-    const tasks = await ctx.db
-      .query("tasks")
-      .withIndex("by_assignee", (q) => q.eq("assignedTo", user._id))
-      .order("desc")
-      .take(200);
+    const [assignedTasks, helperLinks] = await Promise.all([
+      ctx.db
+        .query("tasks")
+        .withIndex("by_assignee", (q) => q.eq("assignedTo", user._id))
+        .order("desc")
+        .take(200),
+      ctx.db
+        .query("taskHelpers")
+        .withIndex("by_user", (q) => q.eq("userId", user._id))
+        .take(200),
+    ]);
+
+    const taskMap = new Map<Id<"tasks">, Doc<"tasks">>();
+    for (const task of assignedTasks) {
+      taskMap.set(task._id, task);
+    }
+
+    const missingTaskIds: Id<"tasks">[] = [];
+    for (const link of helperLinks) {
+      if (!taskMap.has(link.taskId)) {
+        missingTaskIds.push(link.taskId);
+      }
+    }
+
+    const helperTaskDocs = await Promise.all(
+      missingTaskIds.map((taskId) => ctx.db.get("tasks", taskId)),
+    );
+    for (const doc of helperTaskDocs) {
+      if (doc) {
+        taskMap.set(doc._id, doc);
+      }
+    }
+
+    const combinedTasks = Array.from(taskMap.values()).sort(
+      (a, b) => b._creationTime - a._creationTime,
+    );
 
     const userCache = new Map<Id<"users">, Doc<"users"> | null>();
     const projectCache = new Map<Id<"projects">, Doc<"projects"> | null>();
 
     return await Promise.all(
-      tasks.map(async (task) => {
+      combinedTasks.map(async (task) => {
         const [actors, project] = await Promise.all([
           hydrateTaskActors(ctx, userCache, task),
           getCachedProject(ctx, projectCache, task.projectId),
@@ -136,6 +254,10 @@ export const listMine = query({
         return {
           ...task,
           projectName: project?.name ?? "Proyecto eliminado",
+          myRole:
+            task.assignedTo === user._id
+              ? ("responsible" as const)
+              : ("helper" as const),
           ...actors,
         };
       }),
@@ -151,6 +273,7 @@ export const create = mutation({
     status: v.optional(taskStatusValidator),
     priority: taskPriorityValidator,
     assignedTo: v.optional(v.id("users")),
+    helperIds: v.optional(v.array(v.id("users"))),
     dueDate: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
@@ -173,9 +296,13 @@ export const create = mutation({
       }
     }
 
+    const helperIds = args.helperIds
+      ? await resolveHelperIds(ctx, args.helperIds, args.assignedTo)
+      : [];
+
     const description = normalizeDescription(args.description);
 
-    return await ctx.db.insert("tasks", {
+    const taskId = await ctx.db.insert("tasks", {
       projectId: args.projectId,
       title,
       description,
@@ -183,9 +310,19 @@ export const create = mutation({
       priority: args.priority,
       createdBy: user._id,
       assignedTo: args.assignedTo,
+      helperIds: helperIds.length > 0 ? helperIds : undefined,
       dueDate: args.dueDate,
       updatedAt: Date.now(),
     });
+
+    for (const helperId of helperIds) {
+      await ctx.db.insert("taskHelpers", {
+        taskId,
+        userId: helperId,
+      });
+    }
+
+    return taskId;
   },
 });
 
@@ -197,6 +334,7 @@ export const update = mutation({
     status: v.optional(taskStatusValidator),
     priority: v.optional(taskPriorityValidator),
     assignedTo: v.optional(v.union(v.id("users"), v.null())),
+    helperIds: v.optional(v.array(v.id("users"))),
     dueDate: v.optional(v.union(v.number(), v.null())),
   },
   handler: async (ctx, args) => {
@@ -213,6 +351,7 @@ export const update = mutation({
       status?: Doc<"tasks">["status"];
       priority?: Doc<"tasks">["priority"];
       assignedTo?: Id<"users">;
+      helperIds?: Id<"users">[];
       dueDate?: number;
       updatedAt: number;
     } = {
@@ -242,16 +381,29 @@ export const update = mutation({
       patch.priority = args.priority;
     }
 
+    let resultingAssignedTo = existing.assignedTo;
     if (args.assignedTo !== undefined) {
       if (args.assignedTo === null) {
         patch.assignedTo = undefined;
+        resultingAssignedTo = undefined;
       } else {
         const assignee = await ctx.db.get("users", args.assignedTo);
         if (!assignee) {
           throw new ConvexError("El usuario asignado no existe.");
         }
         patch.assignedTo = args.assignedTo;
+        resultingAssignedTo = args.assignedTo;
       }
+    }
+
+    if (args.helperIds !== undefined || args.assignedTo !== undefined) {
+      const nextHelpers =
+        args.helperIds !== undefined
+          ? await resolveHelperIds(ctx, args.helperIds, resultingAssignedTo)
+          : deduplicateHelpers(existing.helperIds ?? [], resultingAssignedTo);
+
+      patch.helperIds = nextHelpers.length > 0 ? nextHelpers : undefined;
+      await syncTaskHelpers(ctx, args.id, nextHelpers);
     }
 
     if (args.dueDate !== undefined) {
@@ -295,6 +447,12 @@ export const remove = mutation({
     const existing = await ctx.db.get("tasks", args.id);
     if (!existing) {
       throw new ConvexError("La tarea no existe.");
+    }
+
+    for await (const helper of ctx.db
+      .query("taskHelpers")
+      .withIndex("by_task", (q) => q.eq("taskId", args.id))) {
+      await ctx.db.delete("taskHelpers", helper._id);
     }
 
     await ctx.db.delete("tasks", args.id);

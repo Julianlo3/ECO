@@ -117,6 +117,11 @@ export const remove = mutation({
     for await (const task of ctx.db
       .query("tasks")
       .withIndex("by_project", (q) => q.eq("projectId", args.id))) {
+      for await (const helper of ctx.db
+        .query("taskHelpers")
+        .withIndex("by_task", (q) => q.eq("taskId", task._id))) {
+        await ctx.db.delete("taskHelpers", helper._id);
+      }
       await ctx.db.delete("tasks", task._id);
     }
 

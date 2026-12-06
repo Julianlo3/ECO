@@ -447,4 +447,137 @@ describe("ECO Convex security, allowlist and CRUD", () => {
       await asAdmin.query(api.tasks.listByProject, { projectId }),
     ).toHaveLength(0);
   });
+
+  it("supports task helpers, listMine roles (responsible/helper), helper sync and cascade cleanup", async () => {
+    const { userId: adminId, asUser: asAdmin } = await createAuthenticatedUser(
+      t,
+      {
+        name: "Admin",
+        email: "admin@example.com",
+        role: "admin",
+      },
+    );
+    const { userId: memberId, asUser: asMember } =
+      await createAuthenticatedUser(t, {
+        name: "Member",
+        email: "member@example.com",
+        role: "member",
+      });
+    const { userId: helperTwoId, asUser: asHelperTwo } =
+      await createAuthenticatedUser(t, {
+        name: "Helper Two",
+        email: "helper2@example.com",
+        role: "member",
+      });
+
+    const projectId = await asAdmin.mutation(api.projects.create, {
+      name: "Proyecto Helpers",
+    });
+
+    const taskId = await asAdmin.mutation(api.tasks.create, {
+      projectId,
+      title: "Tarea colaborativa",
+      priority: "high",
+      assignedTo: adminId,
+      helperIds: [adminId, memberId, helperTwoId, memberId],
+    });
+
+    const projectTasks = await asAdmin.query(api.tasks.listByProject, {
+      projectId,
+    });
+    expect(projectTasks).toHaveLength(1);
+    expect(projectTasks[0].helperIds).toEqual([memberId, helperTwoId]);
+    expect(projectTasks[0].helpers.map((h) => h._id)).toEqual([
+      memberId,
+      helperTwoId,
+    ]);
+
+    const initialLinks = await t.run(async (ctx) =>
+      ctx.db
+        .query("taskHelpers")
+        .withIndex("by_task", (q) => q.eq("taskId", taskId))
+        .collect(),
+    );
+    expect(initialLinks.map((l) => l.userId).sort()).toEqual(
+      [memberId, helperTwoId].sort(),
+    );
+
+    const adminMine = await asAdmin.query(api.tasks.listMine, {});
+    expect(adminMine).toHaveLength(1);
+    expect(adminMine[0]).toMatchObject({
+      _id: taskId,
+      myRole: "responsible",
+      projectName: "Proyecto Helpers",
+    });
+
+    const memberMine = await asMember.query(api.tasks.listMine, {});
+    expect(memberMine).toHaveLength(1);
+    expect(memberMine[0]).toMatchObject({
+      _id: taskId,
+      myRole: "helper",
+      projectName: "Proyecto Helpers",
+    });
+    expect(memberMine[0].helpers.map((h) => h._id)).toEqual([
+      memberId,
+      helperTwoId,
+    ]);
+
+    // Promoting memberId to assignedTo removes them from helpers automatically
+    await asAdmin.mutation(api.tasks.update, {
+      id: taskId,
+      assignedTo: memberId,
+    });
+
+    const afterPromotion = await asMember.query(api.tasks.listMine, {});
+    expect(afterPromotion).toHaveLength(1);
+    expect(afterPromotion[0].myRole).toBe("responsible");
+    expect(afterPromotion[0].helperIds).toEqual([helperTwoId]);
+
+    const helperTwoMine = await asHelperTwo.query(api.tasks.listMine, {});
+    expect(helperTwoMine).toHaveLength(1);
+    expect(helperTwoMine[0].myRole).toBe("helper");
+
+    // Explicitly updating helperIds syncs taskHelpers
+    await asAdmin.mutation(api.tasks.update, {
+      id: taskId,
+      helperIds: [adminId],
+    });
+
+    const afterExplicitSync = await t.run(async (ctx) =>
+      ctx.db
+        .query("taskHelpers")
+        .withIndex("by_task", (q) => q.eq("taskId", taskId))
+        .collect(),
+    );
+    expect(afterExplicitSync.map((l) => l.userId)).toEqual([adminId]);
+    expect(await asHelperTwo.query(api.tasks.listMine, {})).toHaveLength(0);
+
+    // Deleting task cleans up taskHelpers
+    await asAdmin.mutation(api.tasks.remove, { id: taskId });
+    const linksAfterTaskRemove = await t.run(async (ctx) =>
+      ctx.db
+        .query("taskHelpers")
+        .withIndex("by_task", (q) => q.eq("taskId", taskId))
+        .collect(),
+    );
+    expect(linksAfterTaskRemove).toHaveLength(0);
+
+    // Deleting project cascades to tasks and taskHelpers
+    const taskForCascade = await asAdmin.mutation(api.tasks.create, {
+      projectId,
+      title: "Cascada helpers",
+      priority: "medium",
+      helperIds: [memberId, helperTwoId],
+    });
+
+    await asAdmin.mutation(api.projects.remove, { id: projectId });
+
+    const remainingHelperLinks = await t.run(async (ctx) =>
+      ctx.db
+        .query("taskHelpers")
+        .withIndex("by_task", (q) => q.eq("taskId", taskForCascade))
+        .collect(),
+    );
+    expect(remainingHelperLinks).toHaveLength(0);
+  });
 });
