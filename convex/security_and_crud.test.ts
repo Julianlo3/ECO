@@ -1,0 +1,450 @@
+/// <reference types="vite/client" />
+import { registerCore, sessionIdentity } from "@convex-dev/auth/test";
+import { registerGoogleOauth } from "@convex-dev/auth/components/google/test";
+import { convexTest } from "convex-test";
+import { ConvexError } from "convex/values";
+import { beforeEach, describe, expect, it } from "vitest";
+import { api, components } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import schema from "./schema";
+
+const modules = import.meta.glob(["./**/*.ts", "!./**/*.test.ts"]);
+
+function createTestBackend() {
+  process.env.CONVEX_CLOUD_URL =
+    process.env.CONVEX_CLOUD_URL ?? "https://test.convex.cloud";
+
+  const t = convexTest(schema, modules);
+  registerCore(t, "auth");
+  registerGoogleOauth(t, "authGoogle");
+  return t;
+}
+
+type TestBackend = ReturnType<typeof createTestBackend>;
+
+async function createAuthenticatedUser(
+  t: TestBackend,
+  opts: {
+    name: string;
+    email: string;
+    role?: "admin" | "member";
+  },
+) {
+  const normalizedEmail = opts.email.trim().toLowerCase();
+
+  const userId = await t.run(async (ctx) => {
+    const id = await ctx.db.insert("users", {
+      name: opts.name,
+      email: normalizedEmail,
+      image: `https://example.com/${normalizedEmail}.png`,
+    });
+
+    if (opts.role) {
+      await ctx.db.insert("allowedUsers", {
+        email: normalizedEmail,
+        role: opts.role,
+        addedAt: Date.now(),
+      });
+    }
+
+    return id;
+  });
+
+  const tokens = await t.mutation(
+    components.auth.public._internal_dangerous_signIn,
+    {
+      accessTokenTtlSeconds: 3600,
+      refreshInactivityTimeoutSeconds: 60 * 60 * 24 * 30,
+      sessionMaxLifetimeSeconds: 60 * 60 * 24 * 30,
+      componentPath: "authGoogle",
+      userId,
+      claims: {
+        method: "google",
+        profile: {
+          sub: normalizedEmail,
+          email: normalizedEmail,
+          emailVerified: true,
+          name: opts.name,
+        },
+      },
+    },
+  );
+
+  return {
+    userId,
+    asUser: t.withIdentity(sessionIdentity(tokens)),
+  };
+}
+
+async function expectConvexError(
+  promise: Promise<unknown>,
+  expectedData?: string,
+) {
+  let caught: unknown;
+  try {
+    await promise;
+  } catch (error) {
+    caught = error;
+  }
+
+  expect(caught).toBeInstanceOf(ConvexError);
+  if (expectedData !== undefined) {
+    expect((caught as ConvexError<string>).data).toBe(expectedData);
+  }
+}
+
+describe("ECO Convex security, allowlist and CRUD", () => {
+  let t: TestBackend;
+
+  beforeEach(() => {
+    delete process.env.ADMIN_EMAIL;
+    t = createTestBackend();
+  });
+
+  it("rejects unauthenticated callers and returns unauthenticated from viewer", async () => {
+    const viewer = await t.query(api.allowlist.viewer, {});
+    expect(viewer).toEqual({ status: "unauthenticated" });
+
+    await expectConvexError(t.query(api.projects.list, {}), "UNAUTHENTICATED");
+    await expectConvexError(t.query(api.tasks.listMine, {}), "UNAUTHENTICATED");
+    await expectConvexError(t.query(api.users.listTeam, {}), "UNAUTHENTICATED");
+    await expectConvexError(t.query(api.allowlist.list, {}), "UNAUTHENTICATED");
+  });
+
+  it("rejects authenticated users outside allowedUsers", async () => {
+    const { userId, asUser } = await createAuthenticatedUser(t, {
+      name: "Outsider",
+      email: "outsider@example.com",
+    });
+
+    const viewer = await asUser.query(api.allowlist.viewer, {});
+    expect(viewer).toEqual({
+      status: "unauthorized",
+      user: {
+        _id: userId,
+        name: "Outsider",
+        email: "outsider@example.com",
+        image: "https://example.com/outsider@example.com.png",
+      },
+    });
+
+    await expectConvexError(
+      asUser.mutation(api.projects.create, { name: "Blocked Project" }),
+      "UNAUTHORIZED",
+    );
+
+    const seededProjectId = await t.run(async (ctx) => {
+      return await ctx.db.insert("projects", {
+        name: "Existing",
+        createdBy: userId,
+        createdAt: Date.now(),
+      });
+    });
+
+    await expectConvexError(
+      asUser.mutation(api.tasks.create, {
+        projectId: seededProjectId,
+        title: "Blocked Task",
+        priority: "medium",
+      }),
+      "UNAUTHORIZED",
+    );
+
+    await expectConvexError(
+      asUser.query(api.users.listTeam, {}),
+      "UNAUTHORIZED",
+    );
+  });
+
+  it("forbids member role from calling admin-only allowlist operations", async () => {
+    const { asUser: asMember } = await createAuthenticatedUser(t, {
+      name: "Member",
+      email: "member@example.com",
+      role: "member",
+    });
+
+    const viewer = await asMember.query(api.allowlist.viewer, {});
+    expect(viewer.status).toBe("allowed");
+    if (viewer.status === "allowed") {
+      expect(viewer.role).toBe("member");
+    }
+
+    const existingAllowedId = await t.run(async (ctx) => {
+      const entry = await ctx.db
+        .query("allowedUsers")
+        .withIndex("by_email", (q) => q.eq("email", "member@example.com"))
+        .unique();
+      return entry!._id;
+    });
+
+    await expectConvexError(
+      asMember.query(api.allowlist.list, {}),
+      "FORBIDDEN",
+    );
+    await expectConvexError(
+      asMember.mutation(api.allowlist.add, {
+        email: "new@example.com",
+        role: "member",
+      }),
+      "FORBIDDEN",
+    );
+    await expectConvexError(
+      asMember.mutation(api.allowlist.updateRole, {
+        id: existingAllowedId,
+        role: "admin",
+      }),
+      "FORBIDDEN",
+    );
+    await expectConvexError(
+      asMember.mutation(api.allowlist.remove, { id: existingAllowedId }),
+      "FORBIDDEN",
+    );
+  });
+
+  it("prevents admin from removing self or demoting the last active admin", async () => {
+    const { asUser: asAdmin } = await createAuthenticatedUser(t, {
+      name: "Admin",
+      email: "admin@example.com",
+      role: "admin",
+    });
+
+    const adminEntryId = await t.run(async (ctx) => {
+      const entry = await ctx.db
+        .query("allowedUsers")
+        .withIndex("by_email", (q) => q.eq("email", "admin@example.com"))
+        .unique();
+      return entry!._id;
+    });
+
+    await expectConvexError(
+      asAdmin.mutation(api.allowlist.remove, { id: adminEntryId }),
+    );
+    await expectConvexError(
+      asAdmin.mutation(api.allowlist.updateRole, {
+        id: adminEntryId,
+        role: "member",
+      }),
+    );
+
+    const memberEntryId = await asAdmin.mutation(api.allowlist.add, {
+      email: "teammate@example.com",
+      role: "member",
+    });
+    expect(memberEntryId).toBeDefined();
+
+    await asAdmin.mutation(api.allowlist.updateRole, {
+      id: memberEntryId,
+      role: "admin",
+    });
+    await asAdmin.mutation(api.allowlist.updateRole, {
+      id: memberEntryId,
+      role: "member",
+    });
+    await asAdmin.mutation(api.allowlist.remove, { id: memberEntryId });
+
+    const listAfter = await asAdmin.query(api.allowlist.list, {});
+    expect(listAfter).toHaveLength(1);
+    expect(listAfter[0].email).toBe("admin@example.com");
+  });
+
+  it("supports projects CRUD with task counts and cascade removal", async () => {
+    const { userId: adminId, asUser: asAdmin } = await createAuthenticatedUser(
+      t,
+      {
+        name: "Admin",
+        email: "admin@example.com",
+        role: "admin",
+      },
+    );
+
+    const projectId = await asAdmin.mutation(api.projects.create, {
+      name: "  Proyecto Alpha  ",
+      description: "  Roadmap Q4  ",
+    });
+
+    await asAdmin.mutation(api.tasks.create, {
+      projectId,
+      title: "Tarea pendiente",
+      priority: "medium",
+    });
+    await asAdmin.mutation(api.tasks.create, {
+      projectId,
+      title: "Tarea completada",
+      status: "done",
+      priority: "high",
+    });
+
+    await t.run(async (ctx) => {
+      await ctx.db.insert("projectMembers", {
+        projectId,
+        userId: adminId,
+        role: "owner",
+      });
+    });
+
+    const projects = await asAdmin.query(api.projects.list, {});
+    expect(projects).toHaveLength(1);
+    expect(projects[0]).toMatchObject({
+      _id: projectId,
+      name: "Proyecto Alpha",
+      description: "Roadmap Q4",
+      totalTasks: 2,
+      doneTasks: 1,
+    });
+
+    await asAdmin.mutation(api.projects.update, {
+      id: projectId,
+      name: "Proyecto Alpha v2",
+      description: "   ",
+    });
+
+    const updatedProject = await asAdmin.query(api.projects.get, {
+      id: projectId,
+    });
+    expect(updatedProject?.name).toBe("Proyecto Alpha v2");
+    expect(updatedProject?.description).toBeUndefined();
+
+    await asAdmin.mutation(api.projects.remove, { id: projectId });
+
+    expect(await asAdmin.query(api.projects.get, { id: projectId })).toBeNull();
+    expect(await asAdmin.query(api.projects.list, {})).toHaveLength(0);
+
+    const remainingRelations = await t.run(async (ctx) => {
+      const tasks = await ctx.db
+        .query("tasks")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .collect();
+      const members = await ctx.db
+        .query("projectMembers")
+        .withIndex("by_project", (q) => q.eq("projectId", projectId))
+        .collect();
+      return { tasks, members };
+    });
+
+    expect(remainingRelations.tasks).toHaveLength(0);
+    expect(remainingRelations.members).toHaveLength(0);
+  });
+
+  it("supports tasks CRUD, filtering, listMine, setStatus, null clearing and listTeam", async () => {
+    const { userId: adminId, asUser: asAdmin } = await createAuthenticatedUser(
+      t,
+      {
+        name: "Admin",
+        email: "admin@example.com",
+        role: "admin",
+      },
+    );
+    const { userId: memberId, asUser: asMember } =
+      await createAuthenticatedUser(t, {
+        name: "Member",
+        email: "member@example.com",
+        role: "member",
+      });
+    await createAuthenticatedUser(t, {
+      name: "Outsider",
+      email: "outsider@example.com",
+    });
+
+    const team = await asMember.query(api.users.listTeam, {});
+    expect(team.map((u) => u.email).sort()).toEqual([
+      "admin@example.com",
+      "member@example.com",
+    ]);
+
+    const projectId = await asAdmin.mutation(api.projects.create, {
+      name: "Proyecto Beta",
+    });
+
+    const unassignedTaskId: Id<"tasks"> = await asAdmin.mutation(
+      api.tasks.create,
+      {
+        projectId,
+        title: "Sin asignar",
+        priority: "low",
+      },
+    );
+
+    const assignedTaskId: Id<"tasks"> = await asAdmin.mutation(
+      api.tasks.create,
+      {
+        projectId,
+        title: "Asignada a member",
+        description: "Detalle inicial",
+        priority: "high",
+        assignedTo: memberId,
+        dueDate: 1796515200000,
+      },
+    );
+
+    const allProjectTasks = await asMember.query(api.tasks.listByProject, {
+      projectId,
+    });
+    expect(allProjectTasks).toHaveLength(2);
+
+    const assignedHydrated = allProjectTasks.find(
+      (task) => task._id === assignedTaskId,
+    );
+    expect(assignedHydrated?.assignee).toMatchObject({
+      _id: memberId,
+      name: "Member",
+      email: "member@example.com",
+    });
+    expect(assignedHydrated?.creator).toMatchObject({
+      _id: adminId,
+      name: "Admin",
+      email: "admin@example.com",
+    });
+
+    const unassignedHydrated = allProjectTasks.find(
+      (task) => task._id === unassignedTaskId,
+    );
+    expect(unassignedHydrated?.assignee).toBeNull();
+
+    await asMember.mutation(api.tasks.setStatus, {
+      id: assignedTaskId,
+      status: "in_progress",
+    });
+
+    const inProgressTasks = await asMember.query(api.tasks.listByProject, {
+      projectId,
+      status: "in_progress",
+    });
+    expect(inProgressTasks).toHaveLength(1);
+    expect(inProgressTasks[0]._id).toBe(assignedTaskId);
+
+    const myTasks = await asMember.query(api.tasks.listMine, {});
+    expect(myTasks).toHaveLength(1);
+    expect(myTasks[0]).toMatchObject({
+      _id: assignedTaskId,
+      projectName: "Proyecto Beta",
+      status: "in_progress",
+    });
+
+    await asMember.mutation(api.tasks.update, {
+      id: assignedTaskId,
+      assignedTo: null,
+      description: null,
+      dueDate: null,
+      status: "done",
+    });
+
+    const myTasksAfterUnassign = await asMember.query(api.tasks.listMine, {});
+    expect(myTasksAfterUnassign).toHaveLength(0);
+
+    const doneTasks = await asAdmin.query(api.tasks.listByProject, {
+      projectId,
+      status: "done",
+    });
+    expect(doneTasks).toHaveLength(1);
+    expect(doneTasks[0].assignee).toBeNull();
+    expect(doneTasks[0].description).toBeUndefined();
+    expect(doneTasks[0].dueDate).toBeUndefined();
+
+    await asAdmin.mutation(api.tasks.remove, { id: assignedTaskId });
+    await asAdmin.mutation(api.tasks.remove, { id: unassignedTaskId });
+
+    expect(
+      await asAdmin.query(api.tasks.listByProject, { projectId }),
+    ).toHaveLength(0);
+  });
+});
