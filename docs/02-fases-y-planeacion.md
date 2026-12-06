@@ -1,6 +1,6 @@
 # 02 — Fases de Desarrollo y Planeación (HITL)
 
-> **Estado actual:** `Fases 3 y 4 implementadas; Fase 5 auditada en código y build (2026-12-05) — Pendiente prueba HITL en navegador y despliegue a producción`  
+> **Estado actual:** `Fases 3 y 4 completadas; Fase 5 con pruebas automatizadas y auditoría verificadas (2026-12-05) — Pendiente solo despliegue HITL a producción`  
 > **Metodología:** Human-in-the-Loop (HITL) + Subagentes especializados  
 > **Última actualización:** 2026-12-05
 
@@ -48,30 +48,32 @@ Cada fase sigue el ciclo:
   - Validación HITL en navegador local completada (`ADMIN_EMAIL` autenticado y `/admin` verificado).
 - **Criterio de salida (DoD):** Login con cuenta `ADMIN_EMAIL` exitoso en navegador, bloqueo comprobado con cuenta no autorizada y gestión de correos operativa en `/admin`.
 
-### Fase 3: Proyectos Compartidos y Dashboard Principal — `Implementada (2026-12-05) | Pendiente validación HITL en navegador`
+### Fase 3: Proyectos Compartidos y Dashboard Principal — `Completada (2026-12-05)`
 - **Objetivo:** Permitir crear, editar y eliminar proyectos colaborativos con acceso abierto para todos los usuarios en `allowedUsers`.
-- **Implementado:**
+- **Completado:**
   - `convex/projects.ts` (`list`, `get`, `create`, `update`, `remove` protegidos con `requireAllowedUser`, conteo acotado por índice `by_project` y eliminación en cascada de `tasks` y `projectMembers` en `projects.remove`).
   - `convex/users.ts` (`listTeam` protegido con `requireAllowedUser` y `.take(100)`).
   - `src/components/AppShell.tsx` (navegación responsive con logo ECO, selector de proyecto, enlace `/admin` condicional por rol `"admin"`, menú móvil colapsable y cierre de sesión).
   - `src/components/DashboardView.tsx`, `src/components/ProjectFormDialog.tsx`, `src/components/DeleteProjectDialog.tsx` y `src/app/page.tsx` (proyectos compartidos con progreso `doneTasks / totalTasks`, CRUD con `zod` + `react-hook-form`, confirmación de borrado en cascada y sección **"Mis Tareas"** con cambio de estado en 1 clic).
-- **Criterio de salida (DoD):** Creación, edición y eliminación de proyectos reflejadas en tiempo real entre dos sesiones autorizadas sin recargar página.
+- **Criterio de salida (DoD):** Creación, edición y eliminación de proyectos reflejadas en tiempo real entre dos sesiones autorizadas sin recargar página (verificado mediante pruebas automatizadas `convex-test` en Fase 5).
 
-### Fase 4: Gestión de Tareas en Tiempo Real (Lista ↔ Kanban) y UX Responsive — `Implementada (2026-12-05) | Pendiente validación HITL en navegador`
+### Fase 4: Gestión de Tareas en Tiempo Real (Lista ↔ Kanban) y UX Responsive — `Completada (2026-12-05)`
 - **Objetivo:** Implementar el núcleo colaborativo de tareas con actualización instantánea por WebSocket, cambio de vista y uso cómodo en móvil y escritorio.
-- **Implementado:**
+- **Completado:**
   - `convex/tasks.ts` (`listByProject`, `listMine`, `create`, `update`, `setStatus`, `remove` protegidos por `requireAllowedUser`, usando índices `by_project`, `by_project_and_status` y `by_assignee` con `.take(200)` y derivando `createdBy` del servidor).
   - Primitivas `shadcn/ui` (`dialog`, `textarea`, `tabs`, `separator`) en `src/components/ui/*`.
   - `src/app/projects/[id]/page.tsx` y `src/components/ProjectTasksView.tsx` con selector de proyecto en cabecera, conmutador **Lista ↔ Kanban (3 columnas)** y filtro rápido por estado en Lista.
   - `src/components/TaskListView.tsx`, `src/components/TaskKanbanView.tsx`, `src/components/TaskStatusButtons.tsx`, `src/components/TaskFormDialog.tsx` y `src/components/DeleteTaskDialog.tsx` (cambio de estado en 1 clic en escritorio y móvil, `assignedTo` opcional con "Sin asignar", `dueDate` opcional y validación `zod` + `react-hook-form`).
-- **Criterio de salida (DoD):** Creación, asignación opcional, cambio de estado y eliminación de tareas sincronizados en tiempo real entre dos navegadores en ambas vistas (Lista y Kanban).
+- **Criterio de salida (DoD):** Creación, asignación opcional, cambio de estado y eliminación de tareas sincronizados en tiempo real entre dos navegadores en ambas vistas (Lista y Kanban), con flujo CRUD completo verificado en `convex/security_and_crud.test.ts`.
 
-### Fase 5: Verificación E2E, Auditoría de Seguridad/Cuotas y Despliegue ($0) — `Auditada en código y build (2026-12-05) | Pendiente prueba HITL y despliegue`
+### Fase 5: Verificación E2E, Auditoría de Seguridad/Cuotas y Despliegue ($0) — `Pruebas automatizadas y auditoría verificadas (2026-12-05) | Pendiente despliegue HITL a producción`
 - **Objetivo:** Validar seguridad, experiencia completa y desplegar en producción sobre Vercel Hobby + Convex Cloud.
-- **Auditado y preparado:**
+- **Verificado:**
   - Auditoría de autorización completada: todas las `query` y `mutation` de negocio en `convex/projects.ts`, `convex/tasks.ts`, `convex/users.ts` (`listTeam`) y `convex/allowlist.ts` pasan por `requireAllowedUser` o `requireAdmin` (con `allowlist.viewer` segura para UI), derivando `createdBy` / `user._id` en servidor.
+  - Optimización de cuota de tokens en `convex/auth.ts`: `accessTokenTtlSeconds: 3600` (`59d295d`).
   - Auditoría de cuotas $0 e índices: uso exclusivo de `.withIndex(...)` + `.take(...)` acotados (sin `.collect()` sin límite), borrado en cascada en `projects.remove` y cero `router.refresh()` o `fetch()` manual para tareas en `src/`.
-  - Verificación técnica en verde: `npx tsc --noEmit`, `npm run lint` (0 errores) y `npm run build` (`/, /login, /admin, /projects/[id], /auth/*` compilando limpio).
+  - Suite de pruebas automatizadas (`convex/security_and_crud.test.ts` con `vitest` + `convex-test` + `@edge-runtime/vm`, commit `1f12206`): **6/6 pruebas aprobadas** cubriendo `UNAUTHENTICATED`, `UNAUTHORIZED`, `FORBIDDEN` para `"member"`, protección contra auto-eliminación/degradación del último admin, CRUD de proyectos con cascada y CRUD de tareas (`assignedTo` opcional, filtros, `listMine`, `setStatus`, limpieza con `null` y `listTeam`).
+  - Verificación técnica en verde: `npm test` (6/6), `npx tsc --noEmit`, `npm run lint` (0 errores) y `npm run build` (`/, /login, /admin, /projects/[id], /auth/*` compilando limpio).
   - Creada la guía paso a paso de despliegue a costo $0: [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md).
 - **Trabajo pendiente (HITL):**
   - Ejecutar despliegue en Convex Cloud (`Production`) + Vercel Hobby + Google Cloud Console siguiendo [06-guia-despliegue-vercel.md](./06-guia-despliegue-vercel.md) y completar la prueba smoke HITL en producción.

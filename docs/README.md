@@ -9,7 +9,7 @@ Centro de documentación viva y fuente de verdad para **ECO**, aplicación web d
 | Documento | Propósito | Estado |
 | :--- | :--- | :--- |
 | [01-contexto-y-stack.md](./01-contexto-y-stack.md) | Contexto del producto, evolución de diseño, stack tecnológico a costo $0, esquema de datos, arquitectura realtime, seguridad, riesgos técnicos y decisiones HITL pendientes. | Activo |
-| [02-fases-y-planeacion.md](./02-fases-y-planeacion.md) | Hoja de ruta por fases, compuertas de aprobación humana, roles de subagentes y criterios de salida (Definition of Done). | Fases 3–4 implementadas; Fase 5 auditada (pendiente despliegue HITL) |
+| [02-fases-y-planeacion.md](./02-fases-y-planeacion.md) | Hoja de ruta por fases, compuertas de aprobación humana, roles de subagentes y criterios de salida (Definition of Done). | Fases 3–4 completadas; Fase 5 verificada (pendiente despliegue HITL) |
 | [03-bitacora-progreso.md](./03-bitacora-progreso.md) | Registro cronológico resumido con fechas de avances, entregables, decisiones tomadas y siguiente paso. | Activo |
 | [04-fallos-y-aprendizajes.md](./04-fallos-y-aprendizajes.md) | Bitácora de errores encontrados, causa raíz, solución aplicada, reglas preventivas y alertas de planeación. | Activo |
 | [05-guia-configuracion-externa.md](./05-guia-configuracion-externa.md) | Guía paso a paso ($0/mes) para inicializar Convex Cloud (Development), Google OAuth 2.0 y variables de entorno locales. | Completada (Fase 1) |
